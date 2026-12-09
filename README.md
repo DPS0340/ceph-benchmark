@@ -4,7 +4,7 @@ Measurements of client latency on a small Ceph cluster with NVMe drives.
 
 The question: Ceph gives each kind of work (client requests, backfill, scrub) a share of an OSD with the mClock scheduler. Below mClock there are more queues: BlueStore, an encryption layer, the I/O scheduler of the Linux kernel, and the queue of the drive. How much do these lower queues change the latency that a client sees while a backfill runs?
 
-Status: work in progress. Stage 0 (setup) is complete. Stage 1 (noise) is in progress. No comparison result exists yet.
+Status: work in progress. Stage 1 (noise between identical runs) is complete, see `results/stage1-noise.txt`. The later stages are in progress. No comparison result exists yet.
 
 ## Contents
 

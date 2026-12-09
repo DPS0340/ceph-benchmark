@@ -1,0 +1,43 @@
+Stage 1: five identical runs. Scheduler none, mClock profile balanced, no backfill.
+Load: 4 KiB random I/O, 1400 reads and 600 writes per second, 60 s warm-up, 300 s measurement.
+The client write cache (rbd_cache) was on. Client write latency in this stage is the time into the cache, not the time to the drives.
+OSD values are mean latency inside the OSD in the run interval. They include the small load of other users of the cluster.
+
+run1: read iops=1400 p50=1.73 p90=2.80 p99=6.72 p99.9=17.69 ms | write iops=600 p50=0.21 p90=0.38 p99=0.79 p99.9=4.95 ms
+   osd.0: read 0.285 ms (n=127986), write 4.622 ms (n=55535), read process 0.228, write process 4.482, replica write 0.929 ms (n=97888)
+   osd.1: read 0.397 ms (n=93431), write 1.912 ms (n=42176), read process 0.327, write process 1.751, replica write 1.416 ms (n=83996)
+   osd.2: read 0.866 ms (n=285813), write 5.085 ms (n=122962), read process 0.716, write process 4.851, replica write 5.012 ms (n=44282)
+run2: read iops=1400 p50=1.70 p90=2.80 p99=7.44 p99.9=26.08 ms | write iops=600 p50=0.21 p90=0.40 p99=0.90 p99.9=6.00 ms
+   osd.0: read 0.295 ms (n=128334), write 4.593 ms (n=55728), read process 0.236, write process 4.465, replica write 0.930 ms (n=97406)
+   osd.1: read 0.448 ms (n=93079), write 1.812 ms (n=41240), read process 0.364, write process 1.654, replica write 1.451 ms (n=83708)
+   osd.2: read 0.916 ms (n=285916), write 5.176 ms (n=123186), read process 0.728, write process 4.897, replica write 4.915 ms (n=43861)
+run3: read iops=1400 p50=1.73 p90=2.87 p99=7.11 p99.9=23.72 ms | write iops=600 p50=0.21 p90=0.39 p99=0.84 p99.9=5.93 ms
+   osd.0: read 0.300 ms (n=128089), write 4.655 ms (n=55399), read process 0.242, write process 4.531, replica write 0.931 ms (n=97245)
+   osd.1: read 0.410 ms (n=93218), write 2.080 ms (n=40683), read process 0.338, write process 1.606, replica write 1.424 ms (n=83488)
+   osd.2: read 0.914 ms (n=285640), write 5.172 ms (n=123707), read process 0.731, write process 4.902, replica write 5.020 ms (n=43059)
+run4: read iops=1400 p50=1.71 p90=2.80 p99=6.78 p99.9=23.20 ms | write iops=600 p50=0.21 p90=0.39 p99=0.83 p99.9=4.88 ms
+   osd.0: read 0.303 ms (n=127858), write 4.561 ms (n=55752), read process 0.243, write process 4.439, replica write 0.931 ms (n=96420)
+   osd.1: read 0.410 ms (n=93496), write 1.740 ms (n=40587), read process 0.337, write process 1.613, replica write 1.423 ms (n=84005)
+   osd.2: read 0.912 ms (n=285674), write 5.121 ms (n=123454), read process 0.734, write process 4.858, replica write 4.908 ms (n=43315)
+run5: read iops=1400 p50=1.71 p90=2.83 p99=6.98 p99.9=22.15 ms | write iops=600 p50=0.21 p90=0.39 p99=0.87 p99.9=6.32 ms
+   osd.0: read 0.304 ms (n=128440), write 4.638 ms (n=55993), read process 0.244, write process 4.522, replica write 0.932 ms (n=98287)
+   osd.1: read 0.425 ms (n=93079), write 1.803 ms (n=41315), read process 0.347, write process 1.655, replica write 1.430 ms (n=85482)
+   osd.2: read 0.901 ms (n=285786), write 5.193 ms (n=124307), read process 0.730, write process 4.928, replica write 4.976 ms (n=44215)
+--- spread over 5 runs (ms)
+client read p50: mean=1.715 min=1.696 max=1.729 cv=0.7% range=1.9%
+client read p90: mean=2.821 min=2.802 max=2.867 cv=0.9% range=2.3%
+client read p99: mean=7.006 min=6.717 max=7.438 cv=3.7% range=10.3%
+client read p99.9: mean=22.571 min=17.695 max=26.083 cv=12.2% range=37.2%
+client write p50: mean=0.211 min=0.210 max=0.214 cv=0.8% range=1.9%
+client write p90: mean=0.390 min=0.383 max=0.399 cv=1.4% range=4.2%
+client write p99: mean=0.846 min=0.791 max=0.897 cv=4.3% range=12.6%
+client write p99.9: mean=5.616 min=4.882 max=6.324 cv=10.5% range=25.7%
+osd.0 op_r_latency: mean=0.298 min=0.285 max=0.304 cv=2.3% range=6.5%
+osd.0 op_w_latency: mean=4.614 min=4.561 max=4.655 cv=0.7% range=2.1%
+osd.0 subop_w_latency: mean=0.930 min=0.929 max=0.932 cv=0.1% range=0.3%
+osd.1 op_r_latency: mean=0.418 min=0.397 max=0.448 cv=4.2% range=12.2%
+osd.1 op_w_latency: mean=1.870 min=1.740 max=2.080 cv=6.4% range=18.2%
+osd.1 subop_w_latency: mean=1.429 min=1.416 max=1.451 cv=0.8% range=2.4%
+osd.2 op_r_latency: mean=0.902 min=0.866 max=0.916 cv=2.0% range=5.5%
+osd.2 op_w_latency: mean=5.149 min=5.085 max=5.193 cv=0.8% range=2.1%
+osd.2 subop_w_latency: mean=4.966 min=4.908 max=5.020 cv=0.9% range=2.2%

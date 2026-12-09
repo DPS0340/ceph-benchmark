@@ -10,7 +10,7 @@ Client Tail Latency During Backfill in a Small NVMe Ceph Cluster}
 \small Department of Computer Engineering, Tech University of Korea\\
 \small Siheung, Republic of Korea\\
 \small \texttt{jiholee@tukorea.ac.kr}}
-\date{Draft 0, December 2026. Not peer reviewed. No comparison result yet.}
+\date{Draft 0, December 2026. Not peer reviewed. Only the noise measurement is complete.}
 \begin{document}
 \maketitle
 
@@ -239,8 +239,65 @@ stage~1.
 
 \section{Results}
 \subsection{Noise between identical runs}\label{sec:noise}
-\todo{Stage 1 is in progress. Table: five runs, client p50, p99, p99.9 for
-reads and writes, mean OSD latency for each OSD, and the spread.}
+We repeated one condition five times: scheduler \texttt{none}, profile
+\texttt{balanced}, no backfill. Table~\ref{tab:noise} shows the spread. The
+offered load was met in every run.
+
+\begin{table}[t]
+\centering\small
+\caption{Five identical runs. Range is the difference between the largest
+and the smallest run, as a share of the mean.}\label{tab:noise}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Measure & Mean (ms) & Range \\
+\midrule
+Client read, 50th percentile & 1.72 & 1.9\% \\
+Client read, 90th percentile & 2.82 & 2.3\% \\
+Client read, 99th percentile & 7.01 & 10.3\% \\
+Client read, 99.9th percentile & 22.6 & 37.2\% \\
+OSD read, mean, three OSDs & 0.30 to 0.90 & 5.5 to 12.2\% \\
+OSD write as replica, mean & 0.93 to 4.97 & 0.3 to 2.4\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The 99.9th percentile at the client changes by more than one third between
+identical runs. We do not use it to compare conditions. The 99th percentile
+changes by 10\%, so a difference between conditions must be larger than
+that. The means inside the OSDs are more stable.
+
+\emph{Client write latency.} In this stage the write cache of the client
+library was on. The median write latency at the client was 0.21~ms, which is
+less than the round-trip time of the network. This value is the time into
+the cache and not the time to the drives. We repeat the runs with the cache
+off. \todo{Stage 1b result.}
+
+\emph{The capacity that mClock measured does not match the write latency.}
+The OSD counters separate the writes that an OSD receives as a replica. Such
+a write does not wait for another OSD, so its latency is close to the write
+latency of that OSD alone. Table~\ref{tab:subop} compares it with the
+capacity that mClock measured at the start of each OSD. The OSD with the
+largest measured capacity has the longest replica write latency, about five
+times that of the fastest OSD. The values repeat within 2.4\% over the five
+runs. We did not find the cause. Possible causes are the low free memory of
+that host, the wear of that drive (27\% against 1\% for the others), and
+the short test with which Ceph measures the capacity. \todo{Stage E tests
+whether the client latency follows the same order.}
+
+\begin{table}[t]
+\centering\small
+\caption{Capacity that mClock measured and mean write latency as a
+replica, by OSD.}\label{tab:subop}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+OSD & mClock capacity (IOPS) & Replica write (ms) \\
+\midrule
+A & 63{,}460 & 0.93 \\
+B & 12{,}809 & 1.43 \\
+C & 75{,}857 & 4.97 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \subsection{Kernel scheduler and backfill}\label{sec:sched}
 \todo{Stage 2. Not measured yet.}
