@@ -1,0 +1,44 @@
+# Load generator pod. It takes the Ceph client configuration from Rook,
+# in the same way as the Rook toolbox. Set nodeName to a node with no OSD.
+# After the pod starts, install fio in it:
+#   dnf -y install fio fio-engine-rbd
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bench-fio
+  labels:
+    app: bench-fio
+spec:
+  nodeName: LOAD_NODE
+  hostNetwork: true
+  dnsPolicy: ClusterFirstWithHostNet
+  restartPolicy: Never
+  serviceAccountName: rook-ceph-default
+  containers:
+  - name: fio
+    image: quay.io/ceph/ceph:v20.2.1
+    imagePullPolicy: IfNotPresent
+    command:
+    - /bin/sh
+    - -lc
+    - |
+      set -eu
+      mkdir -p /etc/ceph
+      MON_HOSTS="$(printf "%s" "${ROOK_CEPH_MON_HOST}" | tr "," "\n" | sed "s/^[^=]*=//" | paste -sd, -)"
+      printf "[global]\nmon_host = %s\n" "${MON_HOSTS}" > /etc/ceph/ceph.conf
+      printf "[%s]\nkey = %s\n" "${ROOK_CEPH_USERNAME}" "${ROOK_CEPH_SECRET}" > /etc/ceph/keyring
+      chmod 600 /etc/ceph/keyring
+      trap : TERM INT
+      sleep infinity & wait
+    env:
+    - name: ROOK_CEPH_USERNAME
+      valueFrom: {secretKeyRef: {key: ceph-username, name: rook-ceph-mon}}
+    - name: ROOK_CEPH_SECRET
+      valueFrom: {secretKeyRef: {key: ceph-secret, name: rook-ceph-mon}}
+    - name: ROOK_CEPH_MON_HOST
+      valueFrom: {configMapKeyRef: {key: data, name: rook-ceph-mon-endpoints}}
+    volumeMounts:
+    - {mountPath: /etc/ceph, name: ceph-config}
+  volumes:
+  - name: ceph-config
+    emptyDir: {}
