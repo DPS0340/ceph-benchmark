@@ -39,15 +39,19 @@ backfill. The repair uses the same drives as the client requests. An
 operator wants the repair to finish soon, and the operator also wants the
 latency of client requests to stay low during the repair.
 
-Ceph handles this conflict in the object storage daemon (OSD). The default
-scheduler of the OSD is mClock~\cite{cephosdref}. Gulati et al. designed
+Ceph handles this conflict in the object storage daemon (OSD). Since the
+Quincy release the default scheduler of an OSD with BlueStore is
+mClock~\cite{cephquincy}. Gulati et al. designed
 this algorithm for the I/O of virtual machines~\cite{mclock}. The original
 algorithm gives each virtual machine a reservation, a weight, and a limit.
 Ceph applies the three values to classes of work in place of virtual
 machines. The classes are client requests, background recovery, and
-background best-effort work. In the documentation that we read, backfill,
-scrubbing, and snapshot trimming are in the best-effort
-class~\cite{cephmclockref}. The operator selects a profile, and the
+background best-effort work such as scrubbing and snapshot trimming. The
+state of the PG selects the class of repair work. In the source code of
+version 20.2.0, repair work for a PG that is degraded or has too few copies
+is in the background recovery class, and backfill for a PG whose copies are
+all present but in the wrong place is in the best-effort
+class~\cite{cephsrc}. The operator selects a profile, and the
 profile sets the three values for each class.
 
 mClock controls one queue. A request that leaves this queue is not complete.
@@ -112,14 +116,13 @@ I/O schedulers (Section~\ref{sec:sched}). Not measured yet.}
 \section{Background}
 \subsection{The path of a request}
 A client that writes to a block image divides the image into objects of
-4~MiB. A hash of the object name selects a placement group (PG). The CRUSH
-algorithm maps the identifier of the PG to an ordered list of
-OSDs~\cite{crush}. The first OSD in the list is the primary. The client
-sends the request to the primary. For a write, the primary sends the data to
-the other OSDs in the list and answers the client after all of them stored
-the data. For a read, the primary answers alone by default. \todo{The CRUSH
-paper supports only the mapping to an ordered list. Add the Ceph and RADOS
-papers for the other statements after we read them.}
+4~MiB. A hash of the object name selects a placement group
+(PG)~\cite{rados}. The CRUSH algorithm maps the identifier of the PG to an
+ordered list of OSDs~\cite{crush}. The first OSD in the list that is up is
+the primary~\cite{ceph06}. The client sends the request to the primary. For
+a write, the primary sends the data to the other OSDs in the list. The
+client gets the notice that the write is safe after all copies are on
+disk. For a read, the primary answers alone~\cite{ceph06}.
 
 Table~\ref{tab:layers} lists the layers below the client. Three layers have
 the name scheduler, and they do different work. mClock divides the capacity
@@ -150,12 +153,16 @@ reservation tag is due. If no such request exists, the scheduler selects by
 the weight tag among the clients that are below their limit.
 
 In Ceph the reservation and the limit are shares of the capacity of the
-OSD. At the first start of an OSD, Ceph measures this capacity with a short
-benchmark of random writes of 4~KiB and stores the result in IOPS. If the
-result is outside a fixed range (1000 to 80{,}000 IOPS for a solid-state
-drive in the documentation that we read), Ceph uses a default of
-21{,}500 IOPS~\cite{cephmclockref}. The stored value is a write rate from
-one short test. It contains no latency and no behavior under a long load.
+OSD. At the first start of an OSD, Ceph measures this capacity with a
+benchmark and stores the result in IOPS. We read the benchmark in the
+source code of version 20.2.0~\cite{cephsrc}. It first writes 100 objects
+of 4~MiB. Then it measures 3000 writes of 4~KiB to random places in these
+objects, which is about 12~MiB of data. The code has no minimum time for
+the test. On a fast drive the measured part ends in less than one second.
+If the result is outside the range of 1000 to 80{,}000 IOPS for a
+solid-state drive, Ceph keeps a default of 21{,}500
+IOPS~\cite{cephmclockref}. The stored value is a write rate from
+one test of 3000 writes. It contains no latency and no behavior under a long load.
 The documentation states that the benchmark can report unrealistic values
 for some drives, and it recommends a separate test with fio in that case.
 
@@ -184,7 +191,8 @@ In their example 1\% of the answers of one server are slow. If a request
 needs the answers of 100 such servers, 63\% of the requests are
 slow~\cite{tail}. Their article applies this to requests that fan out to
 many servers, and not to replicated writes. We apply the same arithmetic to
-a write in Ceph, because the primary waits for all copies. With three
+a write in Ceph, because the write is safe only after all copies are on
+disk~\cite{ceph06}. With three
 copies and 1\% slow writes on each drive, about 3\% of the client writes
 are slow. With drives of unequal speed the slowest drive sets the tail. The
 same article advises to keep the queues of the lower layers short, so that
@@ -491,5 +499,20 @@ unreliable in some cases. Ceph tracker issue 71941, 2025.
 osd\_mclock\_max\_capacity\_iops. ceph-users mailing list, 30 June 2023.
 \bibitem{cephcrypt} M. Nelson. Ceph Reef encryption performance. Ceph blog,
 2023. \url{https://ceph.io/en/news/blog/2023/ceph-encryption-performance/}
+\bibitem{ceph06} S. A. Weil, S. A. Brandt, E. L. Miller, D. D. E. Long, and
+C. Maltzahn. Ceph: A scalable, high-performance distributed file system. In
+\emph{Proc. 7th USENIX Symposium on Operating Systems Design and
+Implementation (OSDI '06)}, pages 307 to 320, 2006.
+\bibitem{rados} S. A. Weil, A. W. Leung, S. A. Brandt, and C. Maltzahn.
+RADOS: A scalable, reliable storage service for petabyte-scale storage
+clusters. In \emph{Proc. 2nd International Workshop on Petascale Data
+Storage (PDSW '07)}, pages 35 to 44, 2007. doi:10.1145/1374596.1374606
+\bibitem{cephquincy} Ceph authors and contributors. Quincy release notes,
+v17.2.0. \url{https://docs.ceph.com/en/latest/releases/quincy/}
+\bibitem{cephsrc} Ceph authors and contributors. Ceph source code, tag
+v20.2.0, files \texttt{src/osd/OSD.cc},
+\texttt{src/osd/PeeringState.h}, and
+\texttt{src/osd/scheduler/OpSchedulerItem.h}.
+\url{https://github.com/ceph/ceph/tree/v20.2.0}
 \end{thebibliography}
 \end{document}
