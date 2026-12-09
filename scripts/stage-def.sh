@@ -41,7 +41,7 @@ apiVersion: v1
 kind: Pod
 metadata: {name: d-$sc, namespace: ceph-bench}
 spec:
-  nodeName: ${LOAD_NODE}
+  nodeSelector: {kubernetes.io/hostname: ${LOAD_NODE}}
   restartPolicy: Never
   containers:
   - name: fio

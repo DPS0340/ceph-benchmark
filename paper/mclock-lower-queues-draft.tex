@@ -20,8 +20,8 @@ and background work with the mClock scheduler. mClock decides the order in
 which requests leave its queue. Below mClock a request passes more queues:
 the BlueStore layer, an optional encryption layer, the I/O scheduler of the
 Linux kernel, and the queue of the drive. Each lower queue can change the
-order that mClock chose. The public evaluations of mClock in Ceph change the
-mClock profile and keep the lower layers fixed. This paper asks how much the
+order that mClock chose. The public evaluation of mClock in Ceph changes the
+mClock profile and does not report the lower layers. This paper asks how much the
 lower layers matter. We measure the latency of client requests during a
 backfill on a three-node Ceph cluster with NVMe drives, and we change the
 kernel I/O scheduler and the depth of the device queue. We measure latency
@@ -39,16 +39,20 @@ backfill. The repair uses the same drives as the client requests. An
 operator wants the repair to finish soon, and the operator also wants the
 latency of client requests to stay low during the repair.
 
-Ceph handles this conflict in the object storage daemon (OSD). Since the
-Quincy release the default scheduler of the OSD is mClock~\cite{mclock}.
-mClock gives each class of work a reservation, a weight, and a limit. The
-classes are client requests, background recovery, and background best-effort
-work such as scrubbing. The operator selects a profile, and the profile sets
-the three values for each class.
+Ceph handles this conflict in the object storage daemon (OSD). The default
+scheduler of the OSD is mClock~\cite{cephosdref}. Gulati et al. designed
+this algorithm for the I/O of virtual machines~\cite{mclock}. The original
+algorithm gives each virtual machine a reservation, a weight, and a limit.
+Ceph applies the three values to classes of work in place of virtual
+machines. The classes are client requests, background recovery, and
+background best-effort work. In the documentation that we read, backfill,
+scrubbing, and snapshot trimming are in the best-effort
+class~\cite{cephmclockref}. The operator selects a profile, and the
+profile sets the three values for each class.
 
 mClock controls one queue. A request that leaves this queue is not complete.
 It goes to BlueStore, which writes data to the block device and metadata to
-RocksDB. If the device is encrypted, the request goes through dm-crypt,
+RocksDB~\cite{bluestore}. If the device is encrypted, the request goes through dm-crypt,
 which encrypts in its own work queues. Then the request enters the block
 layer of the kernel, where an I/O scheduler can reorder it. Last, the drive
 holds the request in its own queue and executes requests in an order that
@@ -56,17 +60,36 @@ the drive selects. mClock does not see any of these queues. If a lower queue
 holds many requests, a client request that mClock sent first can wait behind
 recovery requests that mClock sent earlier.
 
-Work on a single machine showed this effect for other layers. A scheduler at
-the block layer alone cannot keep latency or isolation goals, because the
-layers above and below it reorder and delay requests~\cite{split}. A request
-of high priority can wait for an I/O of low priority~\cite{enlight}. Ceph
-developers saw a related effect inside the OSD: with several shards, each
-shard has a separate mClock queue, and the scheduling is less accurate. They
-changed the default for hard disk drives to one shard~\cite{cephmclockref}.
+Earlier work reports effects of this kind. The mClock paper itself reports
+one. With weights alone, the latency of a sensitive workload was poor,
+because many requests of another workload were in the queue of the device.
+A change of the weights did not help, and a limit did~\cite{mclock}. In
+that paper no software queue was below the scheduler. In a Ceph OSD an
+object store, an optional encryption layer, and the block layer of the
+kernel are below it.
 
-The evaluations of mClock that the Ceph project published compare mClock
+On a single machine, Yang et al. showed that a scheduler at the block layer
+alone cannot meet latency or isolation goals. The page cache and the file
+system above it hold writes back, send them in the name of other
+processes, and fix their order~\cite{split}. Kim et al. showed that a task
+of high priority can wait for an I/O of low priority at each layer of the
+Linux I/O path. Below the scheduler, a burst of background requests fills
+the limited queue of the block layer, and the drive reorders the commands
+in its own queue~\cite{enlight}.
+
+The Ceph documentation names two such limits inside the OSD. First, mClock
+does not control an operation after the operation leaves the mClock queue,
+and the throttle values of BlueStore set how many operations wait
+there~\cite{cephosdref}. Second, with several shards each shard has a
+separate mClock queue, and the scheduling is less accurate. For this reason
+the developers changed the default for hard disk drives to one
+shard~\cite{cephmclockref}.
+
+The evaluation of mClock that the Ceph project published compares mClock
 profiles with each other and with the older WPQ scheduler~\cite{cephqos}.
-They keep the kernel scheduler and the device queue fixed. A separate line of
+It used enterprise NVMe drives and hard disk drives on one machine, and it
+set the capacity of each OSD by hand. It does not mention the kernel
+scheduler, the device queue, or encrypted devices. A separate line of
 work compares the Linux I/O schedulers on NVMe drives with no distributed
 system above them~\cite{icpe24}. We did not find a study that changes the
 layers below mClock and measures the effect on the isolation that mClock
@@ -89,11 +112,13 @@ I/O schedulers (Section~\ref{sec:sched}). Not measured yet.}
 \subsection{The path of a request}
 A client that writes to a block image divides the image into objects of
 4~MiB. A hash of the object name selects a placement group (PG). The CRUSH
-algorithm~\cite{crush} maps the PG to a list of OSDs. The first OSD in the
-list is the primary. The client sends the request to the primary. For a
-write, the primary sends the data to the other OSDs in the list and answers
-the client after all of them stored the data. For a read, the primary
-answers alone by default.
+algorithm maps the identifier of the PG to an ordered list of
+OSDs~\cite{crush}. The first OSD in the list is the primary. The client
+sends the request to the primary. For a write, the primary sends the data to
+the other OSDs in the list and answers the client after all of them stored
+the data. For a read, the primary answers alone by default. \todo{The CRUSH
+paper supports only the mapping to an ordered list. Add the Ceph and RADOS
+papers for the other statements after we read them.}
 
 Table~\ref{tab:layers} lists the layers below the client. Three layers have
 the name scheduler, and they do different work. mClock divides the capacity
@@ -117,50 +142,94 @@ Drive (NVMe queue) & The order of execution \\
 \end{table}
 
 \subsection{mClock in Ceph}
-mClock tags each request with three times that come from the reservation,
-the weight, and the limit of its class~\cite{mclock}. Ceph measures the
-capacity of each OSD in requests per second at start and uses this value to
-turn the shares into rates. Ceph has three built-in profiles:
-\texttt{balanced}, \texttt{high\_client\_ops}, and
-\texttt{high\_recovery\_ops}~\cite{cephmclockref}.
+mClock gives each request three tags. The tags come from the reservation,
+the limit, and the weight of the client that sent the
+request~\cite{mclock}. The scheduler first serves the requests whose
+reservation tag is due. If no such request exists, the scheduler selects by
+the weight tag among the clients that are below their limit.
+
+In Ceph the reservation and the limit are shares of the capacity of the
+OSD. At the first start of an OSD, Ceph measures this capacity with a short
+benchmark of random writes of 4~KiB and stores the result in IOPS. If the
+result is outside a fixed range (1000 to 80{,}000 IOPS for a solid-state
+drive in the documentation that we read), Ceph uses a default of
+21{,}500 IOPS~\cite{cephmclockref}. The stored value is a write rate from
+one short test. It contains no latency and no behavior under a long load.
+The documentation states that the benchmark can report unrealistic values
+for some drives, and it recommends a separate test with fio in that case.
+
+Ceph has three built-in profiles: \texttt{balanced},
+\texttt{high\_client\_ops}, and \texttt{high\_recovery\_ops}. The
+default is \texttt{balanced}~\cite{cephmclockref}.
 
 \subsection{The Linux I/O schedulers}
 Since Linux 5.0 the block layer has the schedulers \texttt{none},
 \texttt{mq-deadline}, \texttt{kyber}, and \texttt{bfq}. For NVMe drives the
 usual advice is \texttt{none}, because a drive with no moving parts gets no
-benefit from a sorted order. A study on NVMe drives found that this advice
-does not hold for the tail latency when workloads interfere with each
-other~\cite{icpe24}. A Ceph OSD during backfill is such a case: client work
+benefit from a sorted order. Ren et al. tested this advice on consumer NVMe
+drives with Linux 6.3~\cite{icpe24}. With \texttt{none}, the 99th
+percentile of the read latency of a sensitive job had no bound when other
+jobs wrote to the same drive. Kyber and BFQ lowered it by up to 99.3\%.
+\texttt{mq-deadline} did not, because it does not put reads before writes.
+The cost is processor time: BFQ and \texttt{mq-deadline} lost up to 63.4\%
+of the throughput when the processor was saturated. The study used fio on
+local drives with no storage system above them. A Ceph OSD during backfill is such a case: client work
 and repair work interfere on one drive.
 
 \subsection{Tail latency and replication}
-A replicated write is complete when the slowest copy is complete. So the
-latency of a write is the maximum of the latencies of several
-drives. A slow request that is rare on one drive is more frequent for the
-client~\cite{tail}. With drives of unequal speed the slowest drive sets the
-tail.
+Dean and Barroso show that when a request waits for several sub-requests,
+a slow answer that is rare on one server is frequent for the whole request.
+In their example 1\% of the answers of one server are slow. If a request
+needs the answers of 100 such servers, 63\% of the requests are
+slow~\cite{tail}. Their article applies this to requests that fan out to
+many servers, and not to replicated writes. We apply the same arithmetic to
+a write in Ceph, because the primary waits for all copies. With three
+copies and 1\% slow writes on each drive, about 3\% of the client writes
+are slow. With drives of unequal speed the slowest drive sets the tail. The
+same article advises to keep the queues of the lower layers short, so that
+the policy of the upper layer takes effect.
 
 \section{Related Work}
 \textbf{mClock and its use in Ceph.} Gulati et al. introduced mClock for the
-I/O of virtual machines~\cite{mclock}. The Ceph project evaluated mClock
-against WPQ with recovery, scrub, and snapshot trimming in the
-background, on NVMe drives and on hard disk drives~\cite{cephqos}. These
-tests change the profile and the kind of background work.
+I/O of virtual machines on a hypervisor. The same paper defines dmClock, a
+version for several storage servers~\cite{mclock}. Ceph runs the algorithm
+in each OSD separately~\cite{cephosdref}. The Ceph project compared three
+mClock profiles with WPQ during the backfill that follows the loss and the
+return of one OSD~\cite{cephqos}. That study used four enterprise NVMe
+drives and four hard disk drives on one machine with kernel 4.18. It
+reduced the throttle values of BlueStore and set the OSD capacity by hand
+from a test of 300~s. Its text gives mean values. It has no test with
+scrubbing or snapshot trimming, and it does not mention the kernel
+scheduler, the device queue, or encryption.
 
-\textbf{Scheduling across layers.} Yang et al. showed that block-level
-schedulers cannot meet latency and isolation goals alone and proposed
-scheduling at several levels of one machine~\cite{split}. Kim et al. traced
-priority inversion through the I/O path of one machine~\cite{enlight}.
+\textbf{Scheduling across layers.} Yang et al. schedule at three levels of
+one machine: the block layer, the system call layer, and the page
+cache~\cite{split}. All causes that they name are above the block layer.
+They also argue that a scheduler above the local file system has
+weaknesses like those of a scheduler at the system call layer. This is an
+argument and not a measurement. Kim et al. remove priority inversion with
+priority inheritance through the page cache, the file system, and the block
+layer~\cite{enlight}. They report the cost of a deep device queue: when the
+limit of background requests at the device rose from 1 to 64, throughput
+rose by 55\% and the mean latency of foreground I/O rose by a factor of 16.
+Both studies used one machine with a local file system. Neither has an
+encryption layer or a replicated store.
 
 \textbf{Linux schedulers on fast drives.} Ren et al. compared BFQ,
-mq-deadline, and Kyber on NVMe drives~\cite{icpe24}.
+\texttt{mq-deadline}, and Kyber with \texttt{none} on eight consumer NVMe
+drives~\cite{icpe24}. After a full write of each drive, the drives gave
+about 77\% of their specified rate. The study has no storage system above
+the block layer.
 
 \textbf{Storage backends.} Aghayev et al. describe why Ceph moved from a
-file system backend to BlueStore~\cite{bluestore}.
+file system backend to BlueStore~\cite{bluestore}. They state that
+compaction in RocksDB and write amplification limit the performance of
+OSDs on NVMe drives.
 
-\todo{The search for related work used summaries of search results. We must
-read each cited paper and search the papers that cite them before
-submission.}
+\todo{We read the nine sources in the list on 10 December 2026. Gaps: the
+page numbers of the mClock paper, the second half of the article of Dean
+and Barroso, sections 5 to 9 of Aghayev et al., and the charts of the Ceph
+study. The search for further related work is in progress.}
 
 \section{Method}\label{sec:method}
 \subsection{Cluster}
@@ -329,24 +398,45 @@ The author used an AI assistant (Claude) to write the scripts, to run the
 measurements, and to draft this text. The author designed the study and
 is responsible for the claims.
 
-\begin{thebibliography}{9}\small
-\bibitem{mclock} A. Gulati, A. Merchant, and P. Varman. mClock: Handling
-throughput variability for hypervisor IO scheduling. OSDI, 2010.
-\bibitem{crush} S. Weil, S. Brandt, E. Miller, and C. Maltzahn. CRUSH:
-Controlled, scalable, decentralized placement of replicated data. SC, 2006.
-\bibitem{split} S. Yang et al. Split-level I/O scheduling. SOSP, 2015.
-\bibitem{enlight} S. Kim et al. Enlightening the I/O path: A holistic
-approach for application performance. FAST, 2017.
+\begin{thebibliography}{99}\small
+\bibitem{mclock} A. Gulati, A. Merchant, and P. J. Varman. mClock: Handling
+throughput variability for hypervisor IO scheduling. In \emph{9th USENIX
+Symposium on Operating Systems Design and Implementation (OSDI 10)}, 2010.
+\bibitem{crush} S. A. Weil, S. A. Brandt, E. L. Miller, and C. Maltzahn.
+CRUSH: Controlled, scalable, decentralized placement of replicated data. In
+\emph{Proc. 2006 ACM/IEEE Conference on Supercomputing (SC '06)}, article
+122, 2006. doi:10.1145/1188455.1188582
+\bibitem{split} S. Yang, T. Harter, N. Agrawal, S. S. Kowsalya,
+A. Krishnamurthy, S. Al-Kiswany, R. T. Kaushik, A. C. Arpaci-Dusseau, and
+R. H. Arpaci-Dusseau. Split-level I/O scheduling. In \emph{Proc. 25th
+Symposium on Operating Systems Principles (SOSP '15)}, pages 474 to 489,
+2015. doi:10.1145/2815400.2815421
+\bibitem{enlight} S. Kim, H. Kim, J. Lee, and J. Jeong. Enlightening the
+I/O path: A holistic approach for application performance. In \emph{15th
+USENIX Conference on File and Storage Technologies (FAST '17)}, pages 345
+to 358, 2017.
 \bibitem{icpe24} Z. Ren, K. Doekemeijer, N. Tehrany, and A. Trivedi. BFQ,
 Multiqueue-Deadline, or Kyber? Performance characterization of Linux storage
-schedulers in the NVMe era. ICPE, 2024.
-\bibitem{bluestore} A. Aghayev et al. File systems unfit as distributed
-storage backends: Lessons from 10 years of Ceph evolution. SOSP, 2019.
-\bibitem{tail} J. Dean and L. Barroso. The tail at scale. Communications of
-the ACM, 56(2), 2013.
-\bibitem{cephqos} Ceph project. QoS study with mClock and WPQ schedulers.
+schedulers in the NVMe era. In \emph{Proc. 15th ACM/SPEC International
+Conference on Performance Engineering (ICPE '24)}, pages 154 to 165, 2024.
+doi:10.1145/3629526.3645053
+\bibitem{bluestore} A. Aghayev, S. Weil, M. Kuchnik, M. Nelson,
+G. R. Ganger, and G. Amvrosiadis. File systems unfit as distributed storage
+backends: Lessons from 10 years of Ceph evolution. In \emph{Proc. 27th ACM
+Symposium on Operating Systems Principles (SOSP '19)}, pages 353 to 369,
+2019. doi:10.1145/3341301.3359656
+\bibitem{tail} J. Dean and L. A. Barroso. The tail at scale.
+\emph{Communications of the ACM}, 56(2), pages 74 to 80, 2013.
+doi:10.1145/2408776.2408794
+\bibitem{cephqos} Ceph authors and contributors. QoS study with mClock and
+WPQ schedulers. Ceph documentation, Reef version. Read 10 December 2026.
 \url{https://docs.ceph.com/en/reef/dev/osd_internals/mclock_wpq_cmp_study/}
-\bibitem{cephmclockref} Ceph project. mClock config reference.
+\bibitem{cephmclockref} Ceph authors and contributors. mClock config
+reference. Ceph documentation, Reef version and latest version. Read 10
+December 2026.
 \url{https://docs.ceph.com/en/reef/rados/configuration/mclock-config-ref/}
+\bibitem{cephosdref} Ceph authors and contributors. OSD config reference.
+Ceph documentation, Reef version and latest version. Read 10 December 2026.
+\url{https://docs.ceph.com/en/reef/rados/configuration/osd-config-ref/}
 \end{thebibliography}
 \end{document}
