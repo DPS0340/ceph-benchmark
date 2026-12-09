@@ -91,9 +91,10 @@ It used enterprise NVMe drives and hard disk drives on one machine, and it
 set the capacity of each OSD by hand. It does not mention the kernel
 scheduler, the device queue, or encrypted devices. A separate line of
 work compares the Linux I/O schedulers on NVMe drives with no distributed
-system above them~\cite{icpe24}. We did not find a study that changes the
-layers below mClock and measures the effect on the isolation that mClock
-gives. This paper is a first measurement of that question on a small
+system above them~\cite{icpe24}. A preprint studies the queue of BlueStore below
+mClock~\cite{bufferbloat}. We did not find a study that changes the kernel
+scheduler or the device queue below mClock and measures the effect on the
+isolation that mClock gives. This paper is a first measurement of that question on a small
 cluster.
 
 Our contributions are these.
@@ -199,8 +200,32 @@ return of one OSD~\cite{cephqos}. That study used four enterprise NVMe
 drives and four hard disk drives on one machine with kernel 4.18. It
 reduced the throttle values of BlueStore and set the OSD capacity by hand
 from a test of 300~s. Its text gives mean values. It has no test with
-scrubbing or snapshot trimming, and it does not mention the kernel
-scheduler, the device queue, or encryption.
+scrubbing or snapshot trimming. Two later posts of the project add
+snapshot trimming and scrubbing on NVMe drives of one
+model~\cite{cephq1,cephq2}. None of the three changes the kernel
+scheduler or the device queue, and none mentions encryption.
+
+\textbf{The queue of BlueStore.} The closest work that we found is a
+preprint of Mirvakili et al.~\cite{bufferbloat}. On a Ceph cluster with
+solid-state drives they show that mClock sends recovery operations to
+BlueStore when no client operation waits. A later burst of client
+operations then waits behind them, and the 99th percentile of the client
+latency rises during recovery. They add admission control at BlueStore.
+Their work covers one layer below mClock. It does not change the kernel
+scheduler or the device queue, and it has no encrypted devices and no
+drives of unequal speed.
+
+\textbf{The capacity value of mClock.} The Ceph project and its users
+report that the capacity benchmark is not reliable. The project added an
+upper threshold because the benchmark gave unrealistic
+results~\cite{cephpr49437}, and later a lower
+threshold~\cite{cephtentacle}. A project ticket calls the benchmark at
+start unreliable in some cases and plans to move it to the creation of
+the OSD~\cite{cephtr71941}. Users report different values for identical
+hard disk drives~\cite{cephusers23}. These reports are about hard disk
+drives and SATA drives. We did not find a report for NVMe drives, and we
+did not find a measurement of the effect of a wrong value on client
+latency.
 
 \textbf{Scheduling across layers.} Yang et al. schedule at three levels of
 one machine: the block layer, the system call layer, and the page
@@ -214,6 +239,11 @@ limit of background requests at the device rose from 1 to 64, throughput
 rose by 55\% and the mean latency of foreground I/O rose by a factor of 16.
 Both studies used one machine with a local file system. Neither has an
 encryption layer or a replicated store.
+
+\textbf{Encryption.} A post of the Ceph project measures dm-crypt below
+BlueStore on NVMe drives. Random writes of 4~KiB fell to 83\% of the rate
+with no encryption, and writes of 4~MiB fell to 55\%~\cite{cephcrypt}.
+The post has no test during recovery.
 
 \textbf{Linux schedulers on fast drives.} Ren et al. compared BFQ,
 \texttt{mq-deadline}, and Kyber with \texttt{none} on eight consumer NVMe
@@ -229,7 +259,10 @@ OSDs on NVMe drives.
 \todo{We read the nine sources in the list on 10 December 2026. Gaps: the
 page numbers of the mClock paper, the second half of the article of Dean
 and Barroso, sections 5 to 9 of Aghayev et al., and the charts of the Ceph
-study. The search for further related work is in progress.}
+study. We read the further sources of this section on the same day. The
+search through the papers that cite the mClock paper is not complete,
+because the citation index refused automated requests. We must repeat it
+by hand before submission.}
 
 \section{Method}\label{sec:method}
 \subsection{Cluster}
@@ -438,5 +471,25 @@ December 2026.
 \bibitem{cephosdref} Ceph authors and contributors. OSD config reference.
 Ceph documentation, Reef version and latest version. Read 10 December 2026.
 \url{https://docs.ceph.com/en/reef/rados/configuration/osd-config-ref/}
+\bibitem{bufferbloat} S. E. Mirvakili, S. Just, and C. Maltzahn. Managing
+bufferbloat in cloud storage systems. arXiv:2206.02906, 2022.
+\bibitem{cephq1} S. Seshasayee. QoS in Quincy: Comparison of mClock and WPQ
+schedulers with background operations, part 1. Ceph blog, 2022.
+\url{https://www.ceph.io/en/news/blog/2022/mclock-vs-wpq-testing-with-background-ops-part1/}
+\bibitem{cephq2} A. Mathuria. QoS in Quincy: Comparison of mClock and WPQ
+schedulers with background operations, part 2. Ceph blog, 2022.
+\url{https://ceph.io/en/news/blog/2022/mclock-vs-wpq-testing-with-background-ops-part2/}
+\bibitem{cephpr49437} S. Seshasayee. osd: Reduce backfill/recovery default
+limits for mClock and other optimizations. Ceph pull request 49437, 2022.
+\url{https://github.com/ceph/ceph/pull/49437}
+\bibitem{cephtentacle} Ceph authors and contributors. Tentacle release
+notes. \url{https://github.com/ceph/ceph/blob/main/doc/releases/tentacle.rst}
+\bibitem{cephtr71941} S. Seshasayee. osd: OSD benchmark on boot-up is
+unreliable in some cases. Ceph tracker issue 71941, 2025.
+\url{https://tracker.ceph.com/issues/71941}
+\bibitem{cephusers23} R. Diaz Maurin. Quincy osd bench in order to define
+osd\_mclock\_max\_capacity\_iops. ceph-users mailing list, 30 June 2023.
+\bibitem{cephcrypt} M. Nelson. Ceph Reef encryption performance. Ceph blog,
+2023. \url{https://ceph.io/en/news/blog/2023/ceph-encryption-performance/}
 \end{thebibliography}
 \end{document}
