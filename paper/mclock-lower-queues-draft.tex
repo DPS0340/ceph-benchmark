@@ -1,6 +1,7 @@
 \documentclass[10pt,twocolumn]{article}
 \usepackage[margin=0.75in]{geometry}
 \usepackage{booktabs,xcolor,url,enumitem}
+\makeatletter\g@addto@macro{\UrlBreaks}{\do\-}\makeatother
 \usepackage[T1]{fontenc}
 \setlist{nosep,leftmargin=1.2em}
 \newcommand{\todo}[1]{\textcolor{blue}{[#1]}}
@@ -487,13 +488,15 @@ the local drive stays above ten.
 \begin{table}[t]
 \centering\small
 \caption{One writer with \texttt{fdatasync} after each write of 2300
-bytes. Three runs each.}\label{tab:fsync}
+bytes. Three runs each. Times in ms. p99 is the 99th
+percentile.}\label{tab:fsync}
+\setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}lrrr@{}}
 \toprule
-Storage & Writes/s & Mean (ms) & 99th pct. (ms) \\
+Storage (ext4) & Writes/s & Mean & p99 \\
 \midrule
-Local SATA drive, ext4 & 1596 & 0.42 & 1.34 \\
-Ceph block volume, ext4 & 151 & 6.57 & 13.7 to 14.8 \\
+Local SATA drive & 1596 & 0.42 & 1.34 \\
+Ceph block volume & 151 & 6.57 & 13.7 to 14.8 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -527,15 +530,18 @@ One round of the plain ext4 volume has a 99th percentile of 22.9~ms against
 \begin{table}[t]
 \centering\small
 \caption{Four kinds of volume under the same load. Each cell has the
-values of the three rounds.}\label{tab:layers2}
+values of the three rounds. Load is the share of the offered load that
+the volume completed. The fdatasync column is the mean time of one
+call. p99 is the 99th percentile.}\label{tab:layers2}
+\footnotesize\setlength{\tabcolsep}{3pt}
 \begin{tabular}{@{}lrrr@{}}
 \toprule
-Volume & Load reached & Read 99th pct. (ms) & fdatasync mean (ms) \\
+Volume & Load & Read p99 (ms) & fdatasync (ms) \\
 \midrule
 ext4 & 100\% & 13.7, 22.9, 13.0 & 7.3, 8.0, 5.0 \\
-ext4, encrypted & 100\% & 11.6, 10.9, 10.8 & 8.0, 8.3, 5.1 \\
+ext4, encr. & 100\% & 11.6, 10.9, 10.8 & 8.0, 8.3, 5.1 \\
 btrfs & 48 to 50\% & 57.9, 56.9, 65.3 & 14.4, 13.2, 13.6 \\
-btrfs, encrypted & 47 to 48\% & 58.5, 60.6, 59.0 & 13.1, 13.1, 12.5 \\
+btrfs, encr. & 47 to 48\% & 58.5, 60.6, 59.0 & 13.1, 13.1, 12.5 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -571,6 +577,7 @@ The author used an AI assistant (Claude) to write the scripts, to run the
 measurements, and to draft this text. The author designed the study and
 is responsible for the claims.
 
+\sloppy
 \begin{thebibliography}{99}\small
 \bibitem{mclock} A. Gulati, A. Merchant, and P. J. Varman. mClock: Handling
 throughput variability for hypervisor IO scheduling. In \emph{9th USENIX
