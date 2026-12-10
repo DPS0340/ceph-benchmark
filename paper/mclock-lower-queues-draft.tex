@@ -345,9 +345,13 @@ Stage~B repeats it three times with the write cache of the client off. All
 later stages have the cache off.
 
 Stage~C measures small synchronous writes, the pattern of a consensus log
-such as etcd. The etcd documentation recommends fio for such a test and
-gives no parameters~\cite{etcdfaq}. The parameters below are a common
-choice. We did not read their source. One thread writes 2300 bytes and calls \texttt{fdatasync}
+such as etcd. The etcd documentation recommends fio for such a
+test~\cite{etcdfaq} and links to an article of Olivi and
+Spreitzer~\cite{fioetcd}. They traced an etcd server and saw that almost
+all writes to its log were 2200 to 2400 bytes, each followed by
+\texttt{fdatasync}. Their test is a sequential write with blocks of 2300
+bytes and \texttt{fdatasync} after each block. We use the same pattern. The
+original article was not reachable, so we read a translation of it. One thread writes 2300 bytes and calls \texttt{fdatasync}
 after each write, for 120~s. We run this on an ext4 file system on a Ceph
 block volume and on an ext4 file system on a local SATA drive of the load
 node, three times each in turn.
@@ -459,7 +463,11 @@ etcd documentation states that the 99th percentile of the fsync time of
 the etcd write-ahead log must be below 10~ms, and that a slow disk can
 cause lost heartbeats and a new leader election~\cite{etcdfaq}. Our test
 measures \texttt{fdatasync} with fio and not the metric of a running etcd,
-so the comparison is approximate. The documentation names virtual network
+so the comparison is approximate. Olivi and Spreitzer report that the two
+values agreed in their traces. They also warn that the test is the only
+load on the disk, and that a real etcd shares the disk with other
+writes~\cite{fioetcd}. A result close to 10~ms is therefore not fast
+enough. The documentation names virtual network
 disks as a case of slow disks. It does not mention Ceph. In
 stage~D the mean on new volumes of the same kind was 5.0 to 8.0~ms, so the
 value depends on the volume or on the state of the cluster. The ratio to
@@ -630,5 +638,8 @@ v20.2.0, files \texttt{src/osd/OSD.cc},
 \bibitem{etcdfaq} etcd authors. Frequently asked questions. etcd
 documentation, version 3.5. Read 10 December 2026.
 \url{https://etcd.io/docs/v3.5/faq/}
+\bibitem{fioetcd} M. Olivi and M. Spreitzer. Using fio to tell whether your
+storage is fast enough for etcd. IBM Cloud blog, 2019. Read in the Russian
+translation at \url{https://habr.com/ru/companies/slurm/articles/450892/}
 \end{thebibliography}
 \end{document}
