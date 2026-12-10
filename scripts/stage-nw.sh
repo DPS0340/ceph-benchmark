@@ -11,6 +11,8 @@
 #      times (one at a time, only when "ceph osd ok-to-stop" allows it).
 #      W1: recovery settings as configured (they apply under WPQ). W2: osd_recovery_sleep 0,
 #      osd_max_backfills 64, osd_recovery_max_active 10 (close to what mClock uses).
+#       Ceph removes a part of the pinning when a pool has size 1, so the script pins the PGs again
+#       before each backfill, with the backfill held by the flags nobackfill and norecover.
 # The cleanup restores all settings, and restores mClock if the queue was changed.
 # Usage: KUBE_CONTEXT=<ctx> CAP_OLD="v0 v1 v2" REC_OLD="<max_backfills> <max_active> <sleep>" PARTS=NT \
 #        ./stage-nw.sh <output directory> [directory of a stage to wait for]
@@ -40,6 +42,7 @@ rec_default(){ $T ceph config set osd osd_max_backfills $BF_OLD >/dev/null 2>&1;
 cleanup(){
   $K exec bench-fio -- pkill fio >/dev/null 2>&1
   rec_default
+  $T ceph osd unset nobackfill >/dev/null 2>&1; $T ceph osd unset norecover >/dev/null 2>&1
   for k in osd_op_history_size osd_op_history_duration; do $T ceph config rm osd $k >/dev/null 2>&1; done
   if echo $PARTS | grep -q N; then for p in $PAIRS; do $T ceph osd pool delete bench-pair$p bench-pair$p --yes-i-really-really-mean-it >/dev/null 2>&1; done; $T ceph balancer on >/dev/null 2>&1; fi
   if [ -e "$D/queue-changed" ]; then $T ceph config rm osd osd_op_queue >> "$D/setup.txt" 2>&1; restart_all && rm -f "$D/queue-changed"; fi
@@ -52,12 +55,33 @@ perf(){ for o in $OSD_IDS; do $T ceph tell osd.$o perf dump > "$D/$1-osd$o-$2.js
 slowops(){ for o in $OSD_IDS; do $T ceph tell osd.$o dump_historic_ops_by_duration > "$D/$1-osd$o-slowops.json" 2>/dev/null; done; }
 effective(){ for o in $OSD_IDS; do echo "osd.$o $(for k in osd_op_queue osd_mclock_profile osd_max_backfills osd_recovery_max_active osd_recovery_sleep osd_mclock_override_recovery_settings osd_mclock_scheduler_background_recovery_lim osd_mclock_max_capacity_iops_ssd; do $T ceph tell osd.$o config get $k 2>/dev/null | tr -d '\n {}'; echo -n ' '; done)"; done > "$D/$1-effective.txt"; }
 MIX="--rw=randrw --rwmixread=70 --bs=4k --iodepth=32 --rate_iops=1400,600 --norandommap --randrepeat=0 --time_based --percentile_list=50:90:99:99.9 --output-format=json"
+repin(){ # $1 pool, $2 pair: move each PG whose up set is not the pair back to the pair
+  $T ceph pg ls-by-pool $1 -f json 2>/dev/null | python3 -c '
+import json,sys
+j=json.load(sys.stdin); want={int(c) for c in sys.argv[1]}
+for pg in j.get("pg_stats", j if isinstance(j,list) else []):
+    up=set(pg["up"])
+    if up!=want and len(up)==2:
+        w=list(up-want); m=list(want-up)
+        if len(w)==1 and len(m)==1: print(pg["pgid"], w[0], m[0])' $2 | while read pgid w m; do [ -n "$pgid" ] && $T ceph osd pg-upmap-items $pgid $w $m >> "$D/setup.txt" 2>&1; done; }
+upsets(){ $T ceph pg ls-by-pool $1 -f json 2>/dev/null | python3 -c '
+import json,sys
+j=json.load(sys.stdin); want={int(c) for c in sys.argv[1]}
+pgs=j.get("pg_stats", j if isinstance(j,list) else [])
+print("yes" if pgs and all(set(pg["up"])==want for pg in pgs) else "no", " ".join(",".join(map(str,pg["up"]))+"/"+",".join(map(str,pg["acting"])) for pg in pgs))' $2; }
 run(){ # $1 name, $2 pool, $3 image, $4 size, $5 low size, $6 high size, $7 backfill yes|no
   local t0
   if [ $7 = yes ]; then $T ceph osd pool set $2 size $5 --yes-i-really-mean-it >/dev/null 2>&1; sleep 30; wait_clean 1800; sleep 120; fi
   if ! wait_clean 1800; then log "$1 skipped: cluster not clean"; return 1; fi
   effective "$1"; log "$1 begin backfill=$7"; perf "$1" pre
-  if [ $7 = yes ]; then $T ceph osd pool set $2 size $6 >/dev/null 2>&1; t0=$(date +%s); sleep 10; fi
+  if [ $7 = yes ] && [ -n "$8" ]; then
+    # Pinned pool. Ceph removes the upmap entries of the second copy when the pool has size 1.
+    # Hold the backfill, raise the size, pin the PGs again, then let the backfill start.
+    $T ceph osd set nobackfill >/dev/null 2>&1; $T ceph osd set norecover >/dev/null 2>&1
+    $T ceph osd pool set $2 size $6 >/dev/null 2>&1; sleep 8; repin $2 $8; sleep 8
+    log "$1 up sets before backfill: $(upsets $2 $8)"
+    $T ceph osd unset nobackfill >/dev/null 2>&1; $T ceph osd unset norecover >/dev/null 2>&1; t0=$(date +%s); sleep 10
+  elif [ $7 = yes ]; then $T ceph osd pool set $2 size $6 >/dev/null 2>&1; t0=$(date +%s); sleep 10; fi
   ( for k in $(seq 1 18); do echo "$(date +%T) $($T ceph pg stat 2>/dev/null)"; sleep 7; done > "$D/$1-pgstat.txt" 2>&1 ) &
   $F fio --name=n --ioengine=rbd --clientname=admin --pool=$2 --rbdname=$3 --size=$4 $MIX --ramp_time=15 --runtime=120 > "$D/$1-fio.json" 2>"$D/$1-fio.err"
   rc=$?; perf "$1" post; slowops "$1"; log "$1 end rc=$rc"
@@ -103,7 +127,7 @@ print("yes" if pgs and all(set(pg["acting"])<=want for pg in pgs) else "no", " "
 wait_clean 600; sleep 120; i=0
 for p in 02 01 12 12 01 02; do i=$((i+1))
   log "N1 pair$p placement before: $(pinned $p)"
-  run "N1-$i-pair$p-bfyes" bench-pair$p img 40G 1 2 yes
+  run "N1-$i-pair$p-bfyes" bench-pair$p img 40G 1 2 yes $p
   log "N1 pair$p placement after: $(pinned $p)"
 done
 for p in $PAIRS; do $T ceph osd pool delete bench-pair$p bench-pair$p --yes-i-really-really-mean-it >> "$D/setup.txt" 2>&1; done
