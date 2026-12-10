@@ -1,0 +1,79 @@
+Stages E (repeat), I, J, L1, L2, M. Measured 2026-12-10. Times in ms. Offered load 1400 reads/s and 600 writes/s of 4 KiB if not stated.
+Limits: one cluster, three OSDs, consumer NVMe drives, OSD memory target 1 GiB, other load on the cluster.
+
+E repeat: pools pinned to one pair of OSDs, size 2, no backfill (pairXY-round)
+  E-pair01-1                 read  1400/s p50    1.73 p99      3.1 p99.9       13 | write   600/s p50    3.10 p99      5.2 p99.9       14
+  E-pair01-2                 read  1400/s p50    1.73 p99      3.0 p99.9       10 | write   600/s p50    3.10 p99      5.0 p99.9       13
+  E-pair02-1                 read  1400/s p50    1.91 p99      9.8 p99.9       21 | write   600/s p50    8.72 p99     20.1 p99.9       42
+  E-pair02-2                 read  1400/s p50    1.94 p99      9.4 p99.9       20 | write   600/s p50    8.59 p99     18.7 p99.9       36
+  E-pair12-1                 read  1400/s p50    2.11 p99      9.8 p99.9       20 | write   600/s p50    8.59 p99     19.3 p99.9       35
+  E-pair12-2                 read  1400/s p50    2.09 p99     16.1 p99.9       91 | write   600/s p50    8.45 p99     29.0 p99.9      124
+
+I: backfill of the third copy (150 GiB), 120 s inside the backfill. S stored capacity, C measured capacity, P measured capacity with profile high_client_ops
+  I-1-S                      read   123/s p50    4.42 p99   1417.7 p99.9    16442 | write    52/s p50   60.03 p99   4462.7 p99.9    17113
+  I-2-C                      read   103/s p50    3.82 p99   1786.8 p99.9     9194 | write    45/s p50   61.60 p99   7012.9 p99.9    14428
+  I-3-P                      read   121/s p50    3.75 p99   1786.8 p99.9     8020 | write    52/s p50   71.83 p99   3774.9 p99.9    10939
+  I-4-P                      read   121/s p50    2.77 p99   1350.6 p99.9    15636 | write    52/s p50   52.17 p99   5804.9 p99.9    17113
+  I-5-C                      read   759/s p50    1.70 p99    325.1 p99.9     3171 | write   326/s p50    4.95 p99   1019.2 p99.9     7281
+  I-6-S                      read   136/s p50    4.42 p99   1384.1 p99.9     6275 | write    59/s p50   69.73 p99   3774.9 p99.9     9328
+  I-7-S                      read   133/s p50    4.23 p99   1317.0 p99.9     6140 | write    56/s p50   55.31 p99   6207.6 p99.9     8925
+  I-8-C                      read   123/s p50    4.23 p99   1551.9 p99.9     8422 | write    53/s p50   57.41 p99   4177.5 p99.9    10805
+  I-9-P                      read   112/s p50    4.88 p99   1300.2 p99.9     7416 | write    49/s p50   83.36 p99   5469.4 p99.9     9597
+  time to all clean (s): 195, 182, 182, 191, 319, 185, 187, 181, 171
+
+J: unlimited 4 KiB writer (4 jobs, depth 64) in the background, kernel scheduler changed, pool size 3
+  J-1-none                   read  1400/s p50    2.47 p99     12.6 p99.9       27 | write   600/s p50   11.08 p99     26.9 p99.9       48
+  J-2-kyber                  read  1400/s p50    2.61 p99     13.8 p99.9       43 | write   600/s p50   11.99 p99     30.3 p99.9      213
+  J-3-mq-deadline            read  1400/s p50    2.47 p99     13.7 p99.9       31 | write   600/s p50   11.08 p99     28.7 p99.9       55
+  J-4-mq-deadline            read  1400/s p50    2.51 p99     12.9 p99.9       29 | write   600/s p50   11.21 p99     28.4 p99.9       98
+  J-5-kyber                  read  1400/s p50    2.54 p99     14.4 p99.9       32 | write   600/s p50   12.12 p99     29.8 p99.9       59
+  J-6-none                   read  1400/s p50    2.54 p99     14.6 p99.9       33 | write   600/s p50   11.08 p99     29.8 p99.9      175
+  background writer J-1-none: 1712 writes/s
+  background writer J-2-kyber: 1613 writes/s
+  background writer J-3-mq-deadline: 1754 writes/s
+  background writer J-4-mq-deadline: 1710 writes/s
+  background writer J-5-kyber: 1578 writes/s
+  background writer J-6-none: 1711 writes/s
+  drive utilization J-1-none: osd.0 33%, osd.1 48%, osd.2 89%
+  drive utilization J-2-kyber: osd.0 34%, osd.1 49%, osd.2 90%
+  drive utilization J-3-mq-deadline: osd.0 33%, osd.1 48%, osd.2 89%
+  drive utilization J-4-mq-deadline: osd.0 34%, osd.1 49%, osd.2 89%
+  drive utilization J-5-kyber: osd.0 35%, osd.1 50%, osd.2 90%
+  drive utilization J-6-none: osd.0 34%, osd.1 48%, osd.2 89%
+
+L1: repeat of I with diagnosis
+  L-1-1-S-mix-bfyes          read   117/s p50    5.34 p99   1468.0 p99.9     7818 | write    49/s p50   82.31 p99   3909.1 p99.9     9194
+  L-1-2-C-mix-bfyes          read   126/s p50    5.80 p99   1568.7 p99.9     7550 | write    56/s p50   93.85 p99   3204.4 p99.9     9865
+  L-1-3-P-mix-bfyes          read   101/s p50    5.34 p99   1853.9 p99.9     7751 | write    45/s p50   90.70 p99   6073.4 p99.9    10939
+  L-1-4-P-mix-bfyes          read    94/s p50    3.46 p99   1535.1 p99.9    17113 | write    42/s p50   78.12 p99   5268.0 p99.9    17113
+  L-1-5-C-mix-bfyes          read   134/s p50    3.65 p99   1568.7 p99.9     8020 | write    57/s p50   55.84 p99   4597.0 p99.9     9999
+  L-1-6-S-mix-bfyes          read   134/s p50    3.69 p99   1384.1 p99.9     7348 | write    59/s p50   58.46 p99   4144.0 p99.9     9999
+
+L2: other loads, stored capacity. rd: 1800 reads/s and 200 writes/s of 4 KiB. wr: 600 and 1400 of 4 KiB. big: 350 and 150 of 64 KiB. bfno: no backfill
+  L-2-1-S-rd-bfno            read  1800/s p50    1.29 p99      5.3 p99.9       21 | write   200/s p50    2.93 p99      8.5 p99.9       23
+  L-2-2-S-rd-bfyes           read   249/s p50    3.29 p99   1468.0 p99.9     6744 | write    28/s p50   68.68 p99   4462.7 p99.9     8355
+  L-2-3-S-wr-bfyes           read    41/s p50    3.78 p99   1468.0 p99.9     7751 | write    95/s p50   55.31 p99   4076.9 p99.9    10670
+  L-2-4-S-wr-bfno            read   600/s p50    1.99 p99      7.8 p99.9       17 | write  1400/s p50    4.49 p99     17.2 p99.9       31
+  L-2-5-S-big-bfno           read   350/s p50    7.24 p99    254.8 p99.9      329 | write   150/s p50   11.60 p99    270.5 p99.9      333
+  L-2-6-S-big-bfyes          read   109/s p50   12.52 p99   1786.8 p99.9     7550 | write    46/s p50   74.97 p99   4798.3 p99.9     9731
+  L-2-7-S-big-bfyes          read   109/s p50   13.43 p99   1635.8 p99.9     6006 | write    46/s p50   80.22 p99   5737.8 p99.9    10133
+  L-2-8-S-big-bfno           read   350/s p50    6.72 p99    304.1 p99.9      384 | write   150/s p50    9.24 p99    299.9 p99.9      380
+  L-2-9-S-wr-bfno            read   600/s p50    2.02 p99      8.1 p99.9       17 | write  1400/s p50    4.69 p99     17.4 p99.9       31
+  L-2-10-S-wr-bfyes          read    42/s p50    3.85 p99   1350.6 p99.9     4933 | write    97/s p50   52.69 p99   3573.5 p99.9     8657
+  L-2-11-S-rd-bfyes          read   239/s p50    3.52 p99   1317.0 p99.9     8925 | write    27/s p50   67.63 p99   8422.2 p99.9    11476
+  L-2-12-S-rd-bfno           read  1800/s p50    1.29 p99      4.2 p99.9       14 | write   200/s p50    2.93 p99      7.6 p99.9       17
+
+Diagnosis (L1 and L2, runs with backfill): client requests slower than 1 s among the 300 slowest of each OSD and run: 6520. Largest step of each request:
+  commit of a replica                   3508  53.8%   by primary osd.0/1/2: 1579/35/1894
+  wait inside the OSD before the PG     2276  34.9%   by primary osd.0/1/2: 68/1047/1161
+  wait for peered                        370   5.7%   by primary osd.0/1/2: 245/1/124
+  commit on the own drive                229   3.5%   by primary osd.0/1/2: 0/194/35
+  wait for degraded object               115   1.8%   by primary osd.0/1/2: 54/6/55
+  wait for rw locks                       14   0.2%   by primary osd.0/1/2: 3/2/9
+  other                                    7   0.1%   by primary osd.0/1/2: 1/5/1
+  wait for readable                        1   0.0%   by primary osd.0/1/2: 1/0/0
+
+M: sustained write. 16 runs of "ceph tell osd.N bench 2998927360 4194304" back to back. MB/s of each run:
+  osd.0: 1831 1833 1849 1817 1828 1839 1835 1841 1857 1858 1856 1848 1845 1805 1727 1860
+  osd.1: 2436 2421 2412 2463 2205 553 262 2380 2451 2428 2498 2444 2364 146 167 2458
+  osd.2: 2528 2138 1136 1123 1157 1154 1170 1143 1156 1171 1136 1162 1096 1176 1137 1081
