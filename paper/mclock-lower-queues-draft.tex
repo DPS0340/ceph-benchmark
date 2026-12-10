@@ -468,7 +468,18 @@ values agreed in their traces. They also warn that the test is the only
 load on the disk, and that a real etcd shares the disk with other
 writes~\cite{fioetcd}. A result close to 10~ms is therefore not fast
 enough. The documentation names virtual network
-disks as a case of slow disks. It does not mention Ceph. In
+disks as a case of slow disks. It does not mention Ceph.
+
+The documentation of OpenShift is more direct. It asks for a block device
+that completes sequential writes of 8~KB with \texttt{fdatasync} in less
+than 10~ms, and it advises against network storage for etcd. It names the
+Ceph block device as a kind of storage with unpredictable
+latency~\cite{ocpetcd}. It gives no measurement. Our result gives a number
+for this advice on one cluster: the Ceph volume is 16 times slower than
+the local drive in the mean and exceeds the limit at the 99th percentile.
+The same documentation states a second remedy. If a slow disk causes many
+leader elections, the operator can select longer etcd timers. We did not
+test this. In
 stage~D the mean on new volumes of the same kind was 5.0 to 8.0~ms, so the
 value depends on the volume or on the state of the cluster. The ratio to
 the local drive stays above ten.
@@ -641,5 +652,8 @@ documentation, version 3.5. Read 10 December 2026.
 \bibitem{fioetcd} M. Olivi and M. Spreitzer. Using fio to tell whether your
 storage is fast enough for etcd. IBM Cloud blog, 2019. Read in the Russian
 translation at \url{https://habr.com/ru/companies/slurm/articles/450892/}
+\bibitem{ocpetcd} Red Hat. OpenShift Container Platform 4.19, etcd,
+chapters 1 to 3. Read 10 December 2026.
+\url{https://docs.redhat.com/en/documentation/openshift_container_platform/4.19/html/etcd/etcd-practices}
 \end{thebibliography}
 \end{document}
