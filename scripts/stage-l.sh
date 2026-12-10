@@ -18,9 +18,12 @@ K="$KC -n rook-ceph"
 T="$K exec deploy/rook-ceph-tools --"
 F="$K exec bench-fio --"
 OSD_IDS="0 1 2"; POOL=bench-mclock
+PARTS=${PARTS:-123}   # which parts to run, for example PARTS=12 or PARTS=3
 D=$1; mkdir -p "$D"
 log(){ echo "$(date +%T) $*" >> "$D/log"; }
 if [ -n "$2" ]; then while ! grep -q DONE "$2/log" 2>/dev/null; do sleep 15; done; sleep 60; fi
+# START_AT=<epoch seconds>: do not start before this time.
+if [ -n "$START_AT" ]; then while [ "$(date +%s)" -lt "$START_AT" ]; do sleep 30; done; fi
 set_cap(){ local i=0; for v in $1; do $T ceph config set osd.$i osd_mclock_max_capacity_iops_ssd $v >> "$D/setup.txt" 2>&1; i=$((i+1)); done; }
 vm_set(){ for v in $VMS; do $KC -n ${v%%/*} patch vm ${v##*/} --type merge -p "{\"spec\":{\"runStrategy\":\"$1\"}}" >> "$D/vm.txt" 2>&1; done; }
 vm_state(){ $KC get vmi -A --no-headers 2>/dev/null | awk '{print $2,$4,$5}' | tr '\n' ';'; }
@@ -81,12 +84,17 @@ $F sh -c 'grep -q rbd_cache /etc/ceph/ceph.conf || printf "[client]\nrbd_cache =
 $T ceph config set osd osd_op_history_size 300 >/dev/null 2>&1; $T ceph config set osd osd_op_history_duration 200 >/dev/null 2>&1
 wait_clean 1800; $T ceph osd pool set $POOL size 3 >/dev/null 2>&1; sleep 30; wait_clean 7200; sleep 120
 
+if echo $PARTS | grep -q 1; then
 ########## L1: repeats with diagnosis
 i=0; for c in S C P P C S; do i=$((i+1)); run "1-$i-$c-mix-bfyes" $c mix yes; done
 log "L1 done"
+fi
+if echo $PARTS | grep -q 2; then
 ########## L2: other loads, condition S
 i=0; for c in "rd no" "rd yes" "wr yes" "wr no" "big no" "big yes" "big yes" "big no" "wr no" "wr yes" "rd yes" "rd no"; do i=$((i+1)); set -- $c; run "2-$i-S-$1-bf$2" S $1 $2; done
 log "L2 done"
+fi
+if echo $PARTS | grep -q 3; then
 ########## L3: memory target 4 GiB, virtual machines stopped
 t1=$(date +%s); vm_set Halted; log "VMs set to Halted"
 t=0; while [ -n "$($KC get vmi -A --no-headers 2>/dev/null)" ] && [ $t -lt 300 ]; do sleep 10; t=$((t+10)); done
@@ -99,4 +107,6 @@ mem l3-after
 $T ceph config set osd osd_memory_target $MEM_OLD >> "$D/setup.txt" 2>&1; log "memory target restored"
 vm_set Always; log "VMs set to Always after $(( $(date +%s) - t1 )) s"
 t=0; while [ $t -lt 600 ]; do n=$($KC get vmi -A --no-headers 2>/dev/null | grep -c Running); [ "$n" -ge "$(echo $VMS | wc -w)" ] && break; sleep 15; t=$((t+15)); done
-log "VMs now: [$(vm_state)]"; log "all stages done"
+log "VMs now: [$(vm_state)]"
+fi
+log "all stages done"

@@ -16,6 +16,8 @@ OSD_IDS="0 1 2"; POOL=bench-mclock
 D=$1; mkdir -p "$D"
 log(){ echo "$(date +%T) $*" >> "$D/log"; }
 if [ -n "$2" ]; then while ! grep -q DONE "$2/log" 2>/dev/null; do sleep 15; done; sleep 60; fi
+# START_AT=<epoch seconds>: do not start before this time.
+if [ -n "$START_AT" ]; then while [ "$(date +%s)" -lt "$START_AT" ]; do sleep 30; done; fi
 vm_set(){ for v in $VMS; do $KC -n ${v%%/*} patch vm ${v##*/} --type merge -p "{\"spec\":{\"runStrategy\":\"$1\"}}" >> "$D/vm.txt" 2>&1; done; }
 vm_state(){ $KC get vmi -A --no-headers 2>/dev/null | awk '{print $2,$4,$5}' | tr '\n' ';'; }
 mem(){ for hd in $OSD_DEVS; do h=${hd%%:*}; ssh -o BatchMode=yes -o ConnectTimeout=10 "$h" "free -m | sed -n 2,3p | tr '\n' ' '; ps -o rss= -C ceph-osd | tr '\n' ' '" 2>/dev/null | sed "s/^/$h: /"; echo; done > "$D/mem-$1.txt"; }
