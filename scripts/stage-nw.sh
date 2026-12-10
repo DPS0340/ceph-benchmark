@@ -23,6 +23,7 @@ T="$K exec deploy/rook-ceph-tools --"
 F="$K exec bench-fio --"
 OSD_IDS="0 1 2"; POOL=bench-mclock; PAIRS="02 01 12"
 PARTS=${PARTS:-NT}
+PAIR_PGS=${PAIR_PGS:-8}; PAIR_GB=${PAIR_GB:-40}   # PGs and filled GiB of each pinned pool
 D=$1; mkdir -p "$D"
 log(){ echo "$(date +%T) $*" >> "$D/log"; }
 if [ -n "$2" ]; then while ! grep -q DONE "$2/log" 2>/dev/null; do sleep 15; done; sleep 60; fi
@@ -98,7 +99,7 @@ if echo $PARTS | grep -q N; then
 log "N1 setup"; $T ceph balancer off >/dev/null 2>&1
 for p in $PAIRS; do
   pool=bench-pair$p
-  $T ceph osd pool create $pool 8 8 replicated replicated_rule --autoscale-mode=off >> "$D/setup.txt" 2>&1
+  $T ceph osd pool create $pool $PAIR_PGS $PAIR_PGS replicated replicated_rule --autoscale-mode=off >> "$D/setup.txt" 2>&1
   $T ceph osd pool set $pool size 2 >> "$D/setup.txt" 2>&1; $T ceph osd pool set $pool min_size 1 >> "$D/setup.txt" 2>&1
   $T ceph osd pool application enable $pool rbd >> "$D/setup.txt" 2>&1
   sleep 15
@@ -114,9 +115,9 @@ for pg in j.get("pg_stats", j if isinstance(j,list) else []):
 PY
   while read pgid w m; do [ -n "$pgid" ] && $T ceph osd pg-upmap-items $pgid $w $m >> "$D/setup.txt" 2>&1; done < "$D/N-upmap-$pool.txt"
   sleep 20; wait_clean 300
-  $T rbd create $pool/img --size 45G >> "$D/setup.txt" 2>&1
+  $T rbd create $pool/img --size $((PAIR_GB+5))G >> "$D/setup.txt" 2>&1
   log "N1 fill $pool begin"
-  $F fio --name=fill --ioengine=rbd --clientname=admin --pool=$pool --rbdname=img --rw=write --bs=4M --iodepth=8 --size=40G --rate=200m --output-format=json > "$D/N-fill-$pool.json" 2>"$D/N-fill-$pool.err"
+  $F fio --name=fill --ioengine=rbd --clientname=admin --pool=$pool --rbdname=img --rw=write --bs=4M --iodepth=8 --size=${PAIR_GB}G --rate=300m --output-format=json > "$D/N-fill-$pool.json" 2>"$D/N-fill-$pool.err"
   log "N1 fill $pool end rc=$?"
 done
 pinned(){ $T ceph pg ls-by-pool bench-pair$1 -f json 2>/dev/null | python3 -c '
@@ -127,7 +128,7 @@ print("yes" if pgs and all(set(pg["acting"])<=want for pg in pgs) else "no", " "
 wait_clean 600; sleep 120; i=0
 for p in 02 01 12 12 01 02; do i=$((i+1))
   log "N1 pair$p placement before: $(pinned $p)"
-  run "N1-$i-pair$p-bfyes" bench-pair$p img 40G 1 2 yes $p
+  run "N1-$i-pair$p-bfyes" bench-pair$p img ${PAIR_GB}G 1 2 yes $p
   log "N1 pair$p placement after: $(pinned $p)"
 done
 for p in $PAIRS; do $T ceph osd pool delete bench-pair$p bench-pair$p --yes-i-really-really-mean-it >> "$D/setup.txt" 2>&1; done
