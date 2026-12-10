@@ -1,0 +1,76 @@
+Stages C to G, 10 December 2026. Client cache off in all stages. Latency in ms.
+Load in D, E, F, G: 4 KiB random I/O, target 1400 reads and 600 writes per second.
+
+Known limits of this data set:
+- D and E ran one round, not two. The script used `tail -r`, and the shell on the control host had GNU tail.
+- F and G: "backfill yes" raises the pool size from 2 to 3 at the start of the run. Each such run moved about
+  50 GiB. The backfill ended less than 170 s after the size change, and the measurement covers 80 s to 320 s
+  after it. So the backfill covers only a part of the measurement. In the rest, each write goes to three
+  copies and not two. The difference between "yes" and "no" therefore mixes backfill and the third copy.
+  The comparison between schedulers within "yes" or within "no" is not affected.
+- OSD A, B, C in the paper are osd.0, osd.1, osd.2 here.
+
+=== C: fdatasync after each 2300-byte write, 120 s, ext4 on an RBD volume against ext4 on a local SATA disk
+fsync-local-1 iops=1596 fdatasync mean=0.42 p50=0.41 p90=1.06 p99=1.34 p99.9=2.77
+fsync-local-2 iops=1595 fdatasync mean=0.42 p50=0.41 p90=1.06 p99=1.34 p99.9=2.51
+fsync-local-3 iops=1596 fdatasync mean=0.42 p50=0.41 p90=1.06 p99=1.34 p99.9=2.80
+fsync-rbd-1 iops=151 fdatasync mean=6.57 p50=8.03 p90=9.90 p99=13.96 p99.9=22.94
+fsync-rbd-2 iops=150 fdatasync mean=6.59 p50=8.03 p90=9.76 p99=14.75 p99.9=26.87
+fsync-rbd-3 iops=151 fdatasync mean=6.56 p50=8.03 p90=9.76 p99=13.70 p99.9=22.68
+=== D-mix-
+D-mix-rook-ceph-block-1: read iops=1400 p50=1.84 p90=3.98 p99=13.70 p99.9=34.34 ms | write iops=600 p50=4.18 p90=11.86 p99=22.15 p99.9=53.74 ms
+D-mix-rook-ceph-block-btrfs-1: read iops=674 p50=31.33 p90=43.25 p99=57.93 p99.9=114.82 ms | write iops=290 p50=31.33 p90=43.25 p99=57.93 p99.9=123.21 ms
+D-mix-rook-ceph-block-btrfs-encrypted-1: read iops=672 p50=31.33 p90=43.25 p99=58.46 p99.9=143.65 ms | write iops=288 p50=31.33 p90=43.25 p99=57.41 p99.9=89.65 ms
+D-mix-rook-ceph-block-ext4-encrypted-1: read iops=1400 p50=1.78 p90=3.75 p99=11.60 p99.9=32.37 ms | write iops=600 p50=4.18 p90=10.81 p99=19.01 p99.9=44.83 ms
+=== E-pair
+E-pair01-1: read iops=1263 p50=1.66 p90=2.06 p99=6.78 p99.9=291.50 ms | write iops=541 p50=2.93 p90=3.82 p99=168.82 p99.9=574.62 ms
+E-pair02-1: read iops=1400 p50=1.96 p90=3.98 p99=9.24 p99.9=21.63 ms | write iops=600 p50=8.45 p90=11.47 p99=19.53 p99.9=43.25 ms
+E-pair12-1: read iops=1400 p50=2.11 p90=4.29 p99=10.16 p99.9=21.10 ms | write iops=600 p50=8.59 p90=11.73 p99=20.05 p99.9=42.73 ms
+=== F-
+F-1-none-bfno: read iops=1400 p50=1.94 p90=4.36 p99=8.98 p99.9=20.32 ms | write iops=600 p50=4.23 p90=11.08 p99=16.91 p99.9=36.96 ms
+F-2-none-bfyes: read iops=1400 p50=2.28 p90=6.06 p99=10.42 p99.9=23.20 ms | write iops=600 p50=9.37 p90=12.65 p99=23.46 p99.9=64.23 ms
+F-3-mq-deadline-bfno: read iops=1400 p50=1.89 p90=4.23 p99=8.85 p99.9=19.79 ms | write iops=600 p50=4.08 p90=10.81 p99=16.06 p99.9=34.87 ms
+F-4-mq-deadline-bfyes: read iops=1400 p50=2.28 p90=6.19 p99=10.81 p99.9=28.44 ms | write iops=600 p50=9.50 p90=12.91 p99=25.56 p99.9=99.09 ms
+F-5-mq-deadline-bfyes: read iops=1400 p50=2.34 p90=6.46 p99=11.73 p99.9=52.69 ms | write iops=600 p50=9.50 p90=13.30 p99=26.35 p99.9=210.76 ms
+F-6-mq-deadline-bfno: read iops=1400 p50=1.68 p90=4.42 p99=9.24 p99.9=21.63 ms | write iops=600 p50=3.75 p90=11.08 p99=16.91 p99.9=43.78 ms
+F-7-none-bfyes: read iops=1400 p50=2.34 p90=6.46 p99=11.34 p99.9=206.57 ms | write iops=600 p50=9.50 p90=13.43 p99=26.61 p99.9=212.86 ms
+F-8-none-bfno: read iops=1400 p50=1.68 p90=4.36 p99=9.24 p99.9=22.15 ms | write iops=600 p50=3.75 p90=11.08 p99=17.69 p99.9=41.16 ms
+=== G
+G-1-kyber-bfno: read iops=1400 p50=1.74 p90=4.49 p99=9.50 p99.9=22.94 ms | write iops=600 p50=3.95 p90=11.34 p99=18.48 p99.9=46.40 ms
+G-2-kyber-bfyes: read iops=1400 p50=2.41 p90=6.59 p99=12.52 p99.9=71.83 ms | write iops=600 p50=10.81 p90=13.96 p99=28.44 p99.9=214.96 ms
+G-3-none-bfyes: read iops=1400 p50=2.34 p90=6.52 p99=12.39 p99.9=99.09 ms | write iops=600 p50=9.63 p90=13.70 p99=63.70 p99.9=225.44 ms
+G-4-none-bfno: read iops=1400 p50=1.74 p90=4.49 p99=9.50 p99.9=21.89 ms | write iops=600 p50=3.85 p90=11.21 p99=17.96 p99.9=38.01 ms
+G-5-none-bfno: read iops=1400 p50=1.68 p90=4.36 p99=9.24 p99.9=22.68 ms | write iops=600 p50=3.75 p90=10.94 p99=16.91 p99.9=36.96 ms
+G-6-none-bfyes: read iops=1400 p50=2.31 p90=6.46 p99=11.21 p99.9=30.54 ms | write iops=600 p50=9.50 p90=13.30 p99=25.30 p99.9=175.11 ms
+G-7-kyber-bfyes: read iops=1400 p50=2.44 p90=6.65 p99=11.34 p99.9=60.03 ms | write iops=600 p50=10.94 p90=13.96 p99=27.92 p99.9=210.76 ms
+G-8-kyber-bfno: read iops=1400 p50=1.74 p90=4.42 p99=9.37 p99.9=21.36 ms | write iops=600 p50=3.95 p90=11.21 p99=17.96 p99.9=35.91 ms
+=== D fsync
+rook-ceph-block-1 iops=135 mean=7.34 p50=8.16 p90=10.29 p99=20.32 p99.9=23.99
+rook-ceph-block-btrfs-1 iops=69 mean=14.39 p50=13.57 p90=17.43 p99=27.66 p99.9=45.35
+rook-ceph-block-btrfs-encrypted-1 iops=76 mean=13.13 p50=12.78 p90=15.27 p99=23.72 p99.9=35.91
+rook-ceph-block-ext4-encrypted-1 iops=124 mean=8.03 p50=8.98 p90=11.86 p99=23.72 p99.9=27.39
+=== G2
+osd.0                                  basic     osd_mclock_max_capacity_iops_ssd         63459.5359
+osd.1                                  basic     osd_mclock_max_capacity_iops_ssd         12808.6364
+osd.2                                  basic     osd_mclock_max_capacity_iops_ssd         75857.4393
+G2-osd0-12288000-054035.json {"bytes_written":12288000,"blocksize":4096,"elapsed_sec":0.036496104000000001,"bytes_per_sec":336693472.81561887,"iops":82200.554886625701}
+G2-osd0-12288000-054252.json {"bytes_written":12288000,"blocksize":4096,"elapsed_sec":0.031851849000000002,"bytes_per_sec":385786081.05293977,"iops":94186.054944565374}
+G2-osd0-12288000-054508.json {"bytes_written":12288000,"blocksize":4096,"elapsed_sec":0.035172953,"bytes_per_sec":349359350.06651276,"iops":85292.810074832218}
+G2-osd0-12288000-055206.json {"bytes_written":12288000,"blocksize":4096,"elapsed_sec":0.036294846999999998,"bytes_per_sec":338560457.35638452,"iops":82656.361659273563}
+G2-osd0-122880000-054725.json {"bytes_written":122880000,"blocksize":4096,"elapsed_sec":0.31405807499999999,"bytes_per_sec":391265214.24421263,"iops":95523.733946340973}
+G2-osd0-614400000-054943.json {"bytes_written":614400000,"blocksize":4096,"elapsed_sec":1.711288143,"bytes_per_sec":359027789.97984326,"iops":87653.269038047671}
+G2-osd1-12288000-054120.json {"bytes_written":12288000,"blocksize":4096,"elapsed_sec":0.038768990000000003,"bytes_per_sec":316954349.33951074,"iops":77381.432944216489}
+G2-osd1-12288000-054337.json {"bytes_written":12288000,"blocksize":4096,"elapsed_sec":0.035585486999999999,"bytes_per_sec":345309311.06830156,"iops":84304.03102253456}
+G2-osd1-12288000-054554.json {"bytes_written":12288000,"blocksize":4096,"elapsed_sec":0.034186698000000001,"bytes_per_sec":359438048.0969528,"iops":87753.429711170116}
+G2-osd1-12288000-055251.json {"bytes_written":12288000,"blocksize":4096,"elapsed_sec":0.032518144999999998,"bytes_per_sec":377881333.63695872,"iops":92256.184969960625}
+G2-osd1-122880000-054811.json {"bytes_written":122880000,"blocksize":4096,"elapsed_sec":0.34325788899999998,"bytes_per_sec":357981575.77086306,"iops":87397.845647183363}
+G2-osd1-614400000-055030.json {"bytes_written":614400000,"blocksize":4096,"elapsed_sec":2.0733735929999999,"bytes_per_sec":296328651.08068347,"iops":72345.862080244988}
+G2-osd2-12288000-054206.json {"bytes_written":12288000,"blocksize":4096,"elapsed_sec":0.096706794999999998,"bytes_per_sec":127064494.27881464,"iops":31021.605048538731}
+G2-osd2-12288000-054423.json {"bytes_written":12288000,"blocksize":4096,"elapsed_sec":0.070142884000000003,"bytes_per_sec":175185268.97183183,"iops":42769.84105757613}
+G2-osd2-12288000-054639.json {"bytes_written":12288000,"blocksize":4096,"elapsed_sec":0.076639997000000001,"bytes_per_sec":160334035.50368091,"iops":39144.051636640848}
+G2-osd2-12288000-055337.json {"bytes_written":12288000,"blocksize":4096,"elapsed_sec":0.072547014000000007,"bytes_per_sec":169379817.617304,"iops":41352.494535474609}
+G2-osd2-122880000-054856.json {"bytes_written":122880000,"blocksize":4096,"elapsed_sec":0.60912546400000001,"bytes_per_sec":201731838.94344631,"iops":49250.937242052321}
+G2-osd2-614400000-055117.json {"bytes_written":614400000,"blocksize":4096,"elapsed_sec":2.8076570830000001,"bytes_per_sec":218830142.65528095,"iops":53425.32779669945}
+=== data moved by backfill in each F and G run (from OSD counters)
+about 12.9 GiB pushed by osd.0, 9.4 GiB by osd.1, 28.9 GiB by osd.2 in each run with backfill, and 0 in each run with no backfill
+=== mid-run PG state in G (150 s after start): all 16 PGs of the test pool active+clean

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Stages D, E, F. Run after stage 1b. The script uses `tail -r` (macOS). On Linux, use `tac`.
+# Stages D, E, F. Run after stage 1b.
 #   D: one volume from each storage class, same load on each (cost of file system and encryption layers)
 #   E: three pools, each pinned to one pair of OSDs (cost of a slow drive in the replica set)
 #   F: kernel I/O scheduler none or mq-deadline, with or with no backfill
@@ -62,7 +62,7 @@ for sc in $STORAGE_CLASSES; do
 done
 sleep 90
 for i in 1 2; do
-  order="$OKSC"; [ $i = 2 ] && order=$(echo $OKSC | tr ' ' '\n' | tail -r | tr '\n' ' ')
+  order="$OKSC"; [ $i = 2 ] && order=$(echo $OKSC | tr ' ' '\n' | awk '{a[NR]=$0} END{for(i=NR;i>0;i--)print a[i]}' | tr '\n' ' ')
   for sc in $order; do
     S="$KC -n ceph-bench exec d-$sc --"
     log "D mix $sc $i begin"; perf "D-mix-$sc-$i" pre
@@ -115,7 +115,7 @@ PY
 done
 wait_clean 300; sleep 90
 for i in 1 2; do
-  order="$OKP"; [ $i = 2 ] && order=$(echo $OKP | tr ' ' '\n' | tail -r | tr '\n' ' ')
+  order="$OKP"; [ $i = 2 ] && order=$(echo $OKP | tr ' ' '\n' | awk '{a[NR]=$0} END{for(i=NR;i>0;i--)print a[i]}' | tr '\n' ' ')
   for p in $order; do
     log "E pair$p $i begin"; perf "E-pair$p-$i" pre
     $F fio --name=pair --ioengine=rbd --clientname=admin --pool=bench-pair$p --rbdname=img --size=15G $MIX --ramp_time=60 --runtime=240 > "$D/E-pair$p-$i-fio.json" 2>"$D/E-pair$p-$i-fio.err"
