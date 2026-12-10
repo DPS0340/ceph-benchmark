@@ -2,7 +2,7 @@
 # Stages D, E, F. Run after stage 1b.
 #   D: one volume from each storage class, same load on each (cost of file system and encryption layers)
 #   E: three pools, each pinned to one pair of OSDs (cost of a slow drive in the replica set)
-#   F: kernel I/O scheduler none or mq-deadline, with or with no backfill
+#   F: kernel I/O scheduler none or mq-deadline, with or with no backfill (set SKIP_F=1 to stop after E)
 # Usage: KUBE_CONTEXT=<ctx> LOAD_NODE=<node> OSD_DEVS="host1:dev host2:dev host3:dev" \
 #        STORAGE_CLASSES="sc1 sc2 ..." ./stage-def.sh <output directory> [directory of a stage to wait for]
 KC="kubectl ${KUBE_CONTEXT:+--context $KUBE_CONTEXT}"
@@ -128,6 +128,7 @@ $T ceph balancer on >/dev/null 2>&1
 log "E pools removed, balancer on"; wait_clean 600; sleep 120
 
 ########## F: kernel scheduler and backfill
+[ -n "$SKIP_F" ] && { log "F skipped"; exit 0; }
 RBD="--ioengine=rbd --clientname=admin --pool=bench-mclock --rbdname=bench0 --size=50G"
 frun(){ # $1 name, $2 scheduler, $3 backfill yes|no
   set_sched $2; sleep 20
