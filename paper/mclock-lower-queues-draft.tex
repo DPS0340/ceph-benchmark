@@ -127,7 +127,8 @@ with a background writer (Section~\ref{sec:sched}).
 \item A breakdown of the slowest client requests by the step in which they
 waited, and a test of the sustained write speed of each drive
 (Sections~\ref{sec:where} and~\ref{sec:sustained}).
-\item The scripts and the raw summaries, which are public.
+\item The scripts and the summaries of the raw results, which are
+public\footnote{\url{https://github.com/DPS0340/ceph-benchmark}}.
 \end{itemize}
 
 \section{Background}
@@ -911,6 +912,15 @@ compare the stored capacity value of each OSD with a new benchmark. Second,
 read the recovery limits from the running OSD and not from the
 configuration. Third, test the sustained write speed of each drive with a
 write that is as large as a backfill.
+
+\section*{Data and code}
+The scripts of each stage, the summaries of the results, and the source of
+this text are in a public repository:
+\url{https://github.com/DPS0340/ceph-benchmark}. The directory
+\texttt{scripts} has one script for each stage, and the directory
+\texttt{results} has the values behind each table. The scripts take the
+names of the hosts and the devices as parameters. The repository does not
+contain the raw output files of fio and of the OSD counters.
 
 \section*{Acknowledgments}
 The author used an AI assistant (Claude) to write the scripts, to run the
