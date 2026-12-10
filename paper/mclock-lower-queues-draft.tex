@@ -914,13 +914,16 @@ configuration. Third, test the sustained write speed of each drive with a
 write that is as large as a backfill.
 
 \section*{Data and code}
-The scripts of each stage, the summaries of the results, and the source of
-this text are in a public repository:
-\url{https://github.com/DPS0340/ceph-benchmark}. The directory
-\texttt{scripts} has one script for each stage, and the directory
-\texttt{results} has the values behind each table. The scripts take the
-names of the hosts and the devices as parameters. The repository does not
-contain the raw output files of fio and of the OSD counters.
+The scripts of each stage, the results, and the source of this text are
+in a public repository: \url{https://github.com/DPS0340/ceph-benchmark}.
+The directory \texttt{scripts} has one script for each stage. The
+directory \texttt{results} has the values behind each table, and
+\texttt{results/raw} has the output files of fio and the counters of each
+OSD for stages A to M. We replaced host names and removed network
+addresses and client identifiers in these files. For the slowest
+operations we kept the kind, the duration, and the steps, and removed the
+object names. The scripts take the names of the hosts and the devices as
+parameters.
 
 \section*{Acknowledgments}
 The author used an AI assistant (Claude) to write the scripts, to run the
