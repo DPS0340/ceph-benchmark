@@ -40,7 +40,9 @@ restart_all(){ # restart each OSD, one at a time
   done; }
 rec_default(){ $T ceph config set osd osd_max_backfills $BF_OLD >/dev/null 2>&1; $T ceph config set osd osd_recovery_max_active $RA_OLD >/dev/null 2>&1; $T ceph config set osd osd_recovery_sleep $SL_OLD >/dev/null 2>&1
   $T ceph config rm osd osd_mclock_override_recovery_settings >/dev/null 2>&1; $T ceph config rm osd osd_mclock_profile >/dev/null 2>&1; $T ceph config rm osd osd_mclock_scheduler_background_recovery_lim >/dev/null 2>&1; }
+tell_unset(){ for o in $OSD_IDS; do for k in osd_max_backfills osd_recovery_max_active osd_mclock_override_recovery_settings; do $T ceph tell osd.$o config unset $k >> "$D/setup.txt" 2>&1; done; done; }
 cleanup(){
+  if echo $PARTS | grep -q O; then tell_unset; fi
   $K exec bench-fio -- pkill fio >/dev/null 2>&1
   rec_default
   $T ceph osd unset nobackfill >/dev/null 2>&1; $T ceph osd unset norecover >/dev/null 2>&1
@@ -163,5 +165,15 @@ if restart_all; then
   run "W-6-wpq-bfno" $POOL bench0 50G 2 3 no
 else log "W skipped: restart failed"; fi
 log "W done"
+fi
+########## O: backfill with the recovery limits of a default Ceph installation
+# On the test cluster the file ceph.conf of the OSDs sets osd_max_backfills 64 and
+# osd_recovery_max_active 200. A value in ceph.conf wins over "ceph config set". This part sets
+# the defaults (1 and 0) in each running OSD with "ceph tell", and removes them at the end.
+if echo $PARTS | grep -q O; then
+$T ceph osd pool set $POOL size 3 >/dev/null 2>&1; sleep 30; wait_clean 7200; sleep 60
+tell_defaults(){ for o in $OSD_IDS; do $T ceph tell osd.$o config set osd_mclock_override_recovery_settings true >> "$D/setup.txt" 2>&1; $T ceph tell osd.$o config set osd_max_backfills 1 >> "$D/setup.txt" 2>&1; $T ceph tell osd.$o config set osd_recovery_max_active 0 >> "$D/setup.txt" 2>&1; done; }
+for i in 1 2 3; do tell_defaults; run "O-$i-backfills1-bfyes" $POOL bench0 50G 2 3 yes; done
+tell_unset; log "O done"
 fi
 log "all stages done"
