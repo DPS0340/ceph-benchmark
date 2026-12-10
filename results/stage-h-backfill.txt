@@ -1,0 +1,45 @@
+Stage H, 10 December 2026. Backfill at a fixed pool size (3). Client cache off. Latency in ms.
+Load: 4 KiB random I/O, target 1400 reads and 600 writes per second, 30 s warm-up, 180 s measurement.
+"bfyes": one copy of the 150 GiB test pool was removed and rebuilt. The rebuild took about 170 s and
+covered about 140 s of the 180 s measurement. All 16 PGs were undersized+degraded+backfilling in that time.
+"read process" and "write process" are the time from the start of execution in the OSD. The difference
+to "read" and "write" is the time that the request waited in the OSD before execution.
+
+H-1-none-bfno: read iops=1400 p50=1.86 p90=3.78 p99=8.85 p99.9=19.01 ms | write iops=600 p50=4.23 p90=11.34 p99=16.91 p99.9=36.44 ms
+   osd.0: read 0.396 ms (n=74275), write 4.782 ms (n=32379), read process 0.275, write process 4.594, replica write 1.089 ms (n=95663)
+   osd.1: read 0.537 ms (n=54930), write 5.253 ms (n=24185), read process 0.380, write process 4.483, replica write 1.607 ms (n=103914)
+   osd.2: read 0.911 ms (n=166689), write 4.288 ms (n=71473), read process 0.632, write process 3.949, replica write 4.080 ms (n=56678)
+H-2-none-bfyes: read iops=1400 p50=1.63 p90=4.08 p99=43.25 p99.9=952.11 ms | write iops=600 p50=4.95 p90=12.12 p99=459.28 p99.9=3506.44 ms
+   osd.0: read 1.951 ms (n=65241), write 29.647 ms (n=28669), read process 0.252, write process 27.936, replica write 1.787 ms (n=83885)
+   osd.1: read 21.883 ms (n=47315), write 58.150 ms (n=21161), read process 1.386, write process 34.840, replica write 20.701 ms (n=91399)
+   osd.2: read 8.257 ms (n=145576), write 36.043 ms (n=62698), read process 0.990, write process 28.140, replica write 7.954 ms (n=49865)
+H-3-kyber-bfyes: read iops=857 p50=1.66 p90=5.01 p99=316.67 p99.9=1149.24 ms | write iops=366 p50=6.00 p90=125.30 p99=1044.38 p99.9=3573.55 ms
+   osd.0: read 2.224 ms (n=40500), write 62.567 ms (n=18173), read process 0.299, write process 59.898, replica write 2.580 ms (n=52427)
+   osd.1: read 30.359 ms (n=29819), write 98.051 ms (n=13304), read process 4.855, write process 61.800, replica write 46.656 ms (n=57329)
+   osd.2: read 15.174 ms (n=90134), write 72.661 ms (n=39060), read process 1.226, write process 57.354, replica write 11.958 ms (n=31530)
+H-4-kyber-bfno: read iops=1400 p50=1.88 p90=3.95 p99=8.85 p99.9=18.48 ms | write iops=600 p50=4.29 p90=11.60 p99=17.96 p99.9=33.82 ms
+   osd.0: read 0.446 ms (n=74898), write 5.009 ms (n=32330), read process 0.311, write process 4.796, replica write 1.114 ms (n=96873)
+   osd.1: read 0.591 ms (n=54653), write 5.012 ms (n=24185), read process 0.419, write process 4.791, replica write 1.708 ms (n=105029)
+   osd.2: read 1.018 ms (n=166362), write 4.616 ms (n=72642), read process 0.711, write process 4.235, replica write 4.313 ms (n=56546)
+H-5-kyber-bfno: read iops=1400 p50=1.88 p90=3.85 p99=8.85 p99.9=17.69 ms | write iops=600 p50=4.29 p90=11.60 p99=17.17 p99.9=35.91 ms
+   osd.0: read 0.439 ms (n=74944), write 4.947 ms (n=32330), read process 0.306, write process 4.746, replica write 1.105 ms (n=96726)
+   osd.1: read 0.589 ms (n=54801), write 5.002 ms (n=24019), read process 0.417, write process 4.785, replica write 1.708 ms (n=105040)
+   osd.2: read 1.004 ms (n=166060), write 4.612 ms (n=72685), read process 0.702, write process 4.246, replica write 4.282 ms (n=56366)
+H-6-kyber-bfyes: read iops=1400 p50=1.56 p90=3.75 p99=104.33 p99.9=977.27 ms | write iops=600 p50=5.01 p90=17.69 p99=616.56 p99.9=3238.00 ms
+   osd.0: read 1.779 ms (n=64569), write 42.137 ms (n=28893), read process 0.272, write process 40.523, replica write 2.119 ms (n=83164)
+   osd.1: read 20.448 ms (n=46966), write 72.182 ms (n=20632), read process 1.913, write process 46.682, replica write 29.879 ms (n=91381)
+   osd.2: read 8.263 ms (n=144491), write 43.061 ms (n=62457), read process 1.004, write process 36.127, replica write 8.109 ms (n=49544)
+H-7-none-bfyes: read iops=1202 p50=1.65 p90=3.72 p99=147.85 p99.9=1069.55 ms | write iops=516 p50=5.01 p90=24.51 p99=616.56 p99.9=4731.17 ms
+   osd.0: read 2.355 ms (n=56170), write 44.752 ms (n=24749), read process 0.266, write process 42.325, replica write 2.255 ms (n=73246)
+   osd.1: read 26.306 ms (n=41142), write 71.064 ms (n=18688), read process 2.970, write process 47.402, replica write 38.033 ms (n=79345)
+   osd.2: read 8.863 ms (n=125545), write 56.116 ms (n=54491), read process 0.919, write process 47.563, replica write 7.739 ms (n=43492)
+H-8-none-bfno: read iops=1400 p50=1.61 p90=4.05 p99=9.24 p99.9=21.36 ms | write iops=600 p50=4.05 p90=11.21 p99=17.43 p99.9=40.11 ms
+   osd.0: read 0.397 ms (n=74651), write 4.795 ms (n=32610), read process 0.276, write process 4.608, replica write 1.085 ms (n=96859)
+   osd.1: read 0.539 ms (n=54513), write 4.797 ms (n=24489), read process 0.382, write process 4.586, replica write 1.594 ms (n=105051)
+   osd.2: read 0.905 ms (n=166809), write 4.413 ms (n=72165), read process 0.626, write process 4.085, replica write 4.122 ms (n=57260)
+
+Client operations per second of the whole cluster, one sample each 13 s, while PGs were backfilling:
+H-2-none-bfyes: 42 289 58 266 88 100 40 168 152 100 164 609 
+H-3-kyber-bfyes: 7 269 190 265 80 25 221 385 380 265 328 253 
+H-6-kyber-bfyes: 8 76 138 244 319 242 127 40 411 424 111 56 96 
+H-7-none-bfyes: 7 282 241 160 119 78 188 354 52 317 303 339 960 
