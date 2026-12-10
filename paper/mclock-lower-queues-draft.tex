@@ -345,7 +345,9 @@ Stage~B repeats it three times with the write cache of the client off. All
 later stages have the cache off.
 
 Stage~C measures small synchronous writes, the pattern of a consensus log
-such as etcd. One thread writes 2300 bytes and calls \texttt{fdatasync}
+such as etcd. The etcd documentation recommends fio for such a test and
+gives no parameters~\cite{etcdfaq}. The parameters below are a common
+choice. We did not read their source. One thread writes 2300 bytes and calls \texttt{fdatasync}
 after each write, for 120~s. We run this on an ext4 file system on a Ceph
 block volume and on an ext4 file system on a local SATA drive of the load
 node, three times each in turn.
@@ -453,8 +455,12 @@ Ceph volume one \texttt{fdatasync} takes 6.6~ms in the mean, and the writer
 completes 151 writes per second. On the local drive the values are 0.42~ms
 and 1596 writes per second. The three runs of each kind agree within 1\%
 in the mean. The 99th percentile on the Ceph volume is 13.7 to 14.8~ms. The
-etcd project recommends a 99th percentile below 10~ms for this
-operation. \todo{Cite the etcd hardware guide after we read it.} In
+etcd documentation states that the 99th percentile of the fsync time of
+the etcd write-ahead log must be below 10~ms, and that a slow disk can
+cause lost heartbeats and a new leader election~\cite{etcdfaq}. Our test
+measures \texttt{fdatasync} with fio and not the metric of a running etcd,
+so the comparison is approximate. The documentation names virtual network
+disks as a case of slow disks. It does not mention Ceph. In
 stage~D the mean on new volumes of the same kind was 5.0 to 8.0~ms, so the
 value depends on the volume or on the state of the cluster. The ratio to
 the local drive stays above ten.
@@ -621,5 +627,8 @@ v20.2.0, files \texttt{src/osd/OSD.cc},
 \texttt{src/osd/PeeringState.h}, and
 \texttt{src/osd/scheduler/OpSchedulerItem.h}.
 \url{https://github.com/ceph/ceph/tree/v20.2.0}
+\bibitem{etcdfaq} etcd authors. Frequently asked questions. etcd
+documentation, version 3.5. Read 10 December 2026.
+\url{https://etcd.io/docs/v3.5/faq/}
 \end{thebibliography}
 \end{document}
