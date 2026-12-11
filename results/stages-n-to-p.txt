@@ -1,0 +1,71 @@
+Stages N, W, O, K, L3, P. Measured 2026-12-10 20:00 to 2026-12-11 12:00. Times in ms. Offered load 1400 reads/s and 600 writes/s of 4 KiB.
+done: share of the offered load that the client completed. All runs with the label bfyes are measured inside a backfill.
+The OSDs of this cluster run with osd_max_backfills 64 and osd_recovery_max_active 200 (set in ceph.conf) if a stage does not state other values.
+
+N1, first try (not valid as a control): pools of 40 GiB on OSD pairs, backfill from 1 to 2 copies. The pinning was lost, the new copies went to OSDs outside the pair.
+  N1-1-pair02-bfyes            done 100% | read  1400/s p50   1.76 p99     4.8 p99.9      16 | write   600/s p50   3.46 p99    13.4
+  N1-2-pair01-bfyes            done 100% | read  1400/s p50   2.18 p99     4.0 p99.9      18 | write   600/s p50   5.60 p99    13.8
+  N1-3-pair12-bfyes            done 100% | read  1400/s p50   3.56 p99    14.5 p99.9      62 | write   600/s p50  10.68 p99    27.1
+  N1-4-pair12-bfyes            done 100% | read  1400/s p50   3.75 p99    17.2 p99.9     209 | write   600/s p50  10.68 p99    30.3
+  N1-5-pair01-bfyes            done 100% | read  1400/s p50   2.18 p99     4.3 p99.9      14 | write   600/s p50   5.87 p99    12.9
+  N1-6-pair02-bfyes            done 100% | read  1400/s p50   1.81 p99     6.7 p99.9      19 | write   600/s p50   3.49 p99    15.3
+  time to all clean: N1-1-pair02-bfyes 184 s; N1-2-pair01-bfyes 172 s; N1-3-pair12-bfyes 178 s; N1-4-pair12-bfyes 181 s; N1-5-pair01-bfyes 178 s; N1-6-pair02-bfyes 183 s
+
+N1, second try: pools of 100 GiB and 16 PGs pinned to OSD pairs, backfill from 1 to 2 copies, pinning verified before each backfill.
+  N1-1-pair02-bfyes            done 100% | read  1400/s p50   2.28 p99    11.6 p99.9      24 | write   600/s p50   9.50 p99    22.2
+  N1-2-pair01-bfyes            done 100% | read  1400/s p50   1.79 p99     9.1 p99.9     122 | write   600/s p50   3.00 p99    18.5
+  N1-3-pair12-bfyes            done 100% | read  1400/s p50   2.57 p99    11.9 p99.9      62 | write   600/s p50   9.50 p99    24.5
+  N1-4-pair12-bfyes            done 100% | read  1400/s p50   2.57 p99    19.0 p99.9     121 | write   600/s p50   9.63 p99    54.3
+  N1-5-pair01-bfyes            done 100% | read  1400/s p50   1.84 p99     3.9 p99.9      14 | write   600/s p50   3.06 p99    12.6
+  N1-6-pair02-bfyes            done 100% | read  1400/s p50   2.24 p99     9.5 p99.9      20 | write   600/s p50   9.37 p99    19.5
+  time to all clean: N1-1-pair02-bfyes 240 s; N1-2-pair01-bfyes 277 s; N1-3-pair12-bfyes 271 s; N1-4-pair12-bfyes 273 s; N1-5-pair01-bfyes 280 s; N1-6-pair02-bfyes 248 s
+
+N2: backfill of the third copy (150 GiB). U: mClock profile custom with osd_mclock_scheduler_background_recovery_lim 0.1. T: intended as a limit of 1 backfill, but the value stayed 64 (not valid, the two T runs disagree).
+  N2-1-T-bfyes                 done   8% | read   111/s p50   5.21 p99  1434.5 p99.9    6744 | write    48/s p50  86.51 p99  5804.9
+  N2-2-U-bfyes                 done  80% | read  1126/s p50   2.15 p99   156.2 p99.9     417 | write   482/s p50  12.78 p99   341.8
+  N2-3-U-bfyes                 done  75% | read  1043/s p50   2.11 p99   170.9 p99.9     384 | write   448/s p50  12.78 p99   392.2
+  N2-4-T-bfyes                 done  76% | read  1069/s p50   2.28 p99   160.4 p99.9     468 | write   459/s p50  13.83 p99   367.0
+  time to all clean: N2-1-T-bfyes 191 s; N2-2-U-bfyes 523 s; N2-3-U-bfyes 545 s; N2-4-T-bfyes 520 s
+
+W: WPQ scheduler in place of mClock. asconfigured: osd_recovery_sleep 0.1. open: osd_recovery_sleep 0.
+  W-1-wpq-bfno                 done 100% | read  1400/s p50   1.79 p99     4.2 p99.9      11 | write   600/s p50   3.92 p99    10.8
+  W-2-wpq-asconfigured-bfyes   done   6% | read    81/s p50   4.75 p99  2432.7 p99.9    9060 | write    34/s p50  74.97 p99  9193.9
+  W-3-wpq-asconfigured-bfyes   done   7% | read   103/s p50   3.65 p99  1753.2 p99.9    8657 | write    43/s p50  78.12 p99  5402.3
+  W-4-wpq-open-bfyes           done   7% | read    96/s p50   4.49 p99  1870.7 p99.9    9597 | write    41/s p50  78.12 p99  7147.1
+  W-5-wpq-open-bfyes           done   7% | read    92/s p50   3.78 p99  2432.7 p99.9   12415 | write    40/s p50  59.51 p99  8489.3
+  W-6-wpq-bfno                 done 100% | read  1400/s p50   1.50 p99     6.1 p99.9      19 | write   600/s p50   3.65 p99    13.8
+  time to all clean: W-2-wpq-asconfigured-bfyes 193 s; W-3-wpq-asconfigured-bfyes 197 s; W-4-wpq-open-bfyes 191 s; W-5-wpq-open-bfyes 205 s
+
+O: mClock, osd_mclock_override_recovery_settings true, osd_max_backfills 1, osd_recovery_max_active 0 (the defaults of Ceph), set in the running OSDs.
+  O-1-backfills1-bfyes         done  71% | read   999/s p50   2.74 p99   135.3 p99.9     810 | write   425/s p50  20.58 p99   379.6
+  O-2-backfills1-bfyes         done  66% | read   920/s p50   2.77 p99   141.6 p99.9     969 | write   394/s p50  21.10 p99   446.7
+  O-3-backfills1-bfyes         done  23% | read   328/s p50   3.00 p99   534.8 p99.9    2139 | write   142/s p50  91.75 p99  1233.1
+  time to all clean: O-1-backfills1-bfyes 376 s; O-2-backfills1-bfyes 368 s; O-3-backfills1-bfyes 407 s
+
+K: virtual machines running (vmon) and stopped (vmoff). Measured 03:00 to 04:00. The baseline tail was about ten times the daytime value in this period, cause not known.
+  K-1-vmon-base                done  99% | read  1382/s p50   1.63 p99   152.0 p99.9     234 | write   592/s p50   4.95 p99   295.7
+  K-2-vmon-base                done  99% | read  1387/s p50   1.60 p99   149.9 p99.9     242 | write   594/s p50   4.95 p99   308.3
+  K-3-vmoff-base               done  99% | read  1384/s p50   1.65 p99   152.0 p99.9     238 | write   593/s p50   4.88 p99   308.3
+  K-4-vmoff-base               done 100% | read  1400/s p50   1.65 p99   152.0 p99.9     236 | write   600/s p50   4.88 p99   308.3
+  K-5-vmoff-bfyes              done   7% | read    97/s p50   3.98 p99  2399.1 p99.9    7550 | write    41/s p50  90.70 p99  4865.4
+  K-6-vmoff-bfyes              done   4% | read    51/s p50   5.01 p99  5536.5 p99.9   17113 | write    22/s p50 130.55 p99 17112.8
+  time to all clean: K 5-vmoff-bfyes 201 s; K 6-vmoff-bfyes 234 s
+  capacity benchmark (ceph tell osd.N bench 12288000 4096 4194304 100, three runs, then one run of 614400000), IOPS:
+    vmon osd.0: 96418 94923 95306 90427
+    vmon osd.1: 86738 8945 79247 61258
+    vmon osd.2: 52289 38059 52279 56313
+    vmoff osd.0: 86887 95634 93516 91262
+    vmoff osd.1: 19917 5303 6555 85077
+    vmoff osd.2: 41808 40913 45936 48787
+
+L3: OSD memory target 4 GiB, virtual machines stopped. Measured 04:00 to 04:45.
+  L-3-4-S-mix-bfno-mem4g       done  99% | read  1389/s p50   1.66 p99    89.7 p99.9     784 | write   595/s p50   5.01 p99   333.4
+  L-3-1-S-mix-bfno-mem4g       done  99% | read  1383/s p50   1.60 p99    86.5 p99.9     591 | write   593/s p50   4.95 p99   312.5
+  L-3-3-S-mix-bfyes-mem4g      done   8% | read   116/s p50   3.95 p99  1837.1 p99.9    5939 | write    51/s p50 102.24 p99  2634.0
+  L-3-2-S-mix-bfyes-mem4g      done   9% | read   120/s p50   3.72 p99  2139.1 p99.9    3976 | write    52/s p50 103.28 p99  2868.9
+  L-3-5-S-mix-bfyes-mem4g      done   5% | read    72/s p50   3.13 p99  4529.8 p99.9   12818 | write    31/s p50  70.78 p99 10267.7
+  L-3-warm                     done 100% | read  1396/s p50   1.66 p99   112.7 p99.9     304 | write   598/s p50   4.95 p99   308.3
+  time to all clean: L 3-2-S-mix-bfyes-mem4g 181 s; L 3-3-S-mix-bfyes-mem4g 194 s; L 3-5-S-mix-bfyes-mem4g 210 s
+
+P: one baseline run at 12:00 on 2026-12-11, pool size 2, 90 s.
+  P-1-base-size2               done 100% | read  1400/s p50   1.47 p99     5.7 p99.9      16 | write   600/s p50   3.26 p99    10.4
