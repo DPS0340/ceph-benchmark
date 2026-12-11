@@ -399,25 +399,9 @@ Each run of stages A and B has 60~s of warm-up and 300~s of measurement.
 Stage~B repeats it three times with the write cache of the client off. All
 later stages have the cache off.
 
-Stage~C measures small synchronous writes, the pattern of a consensus log
-such as etcd. The etcd documentation recommends fio for such a
-test~\cite{etcdfaq} and links to an article of Olivi and
-Spreitzer~\cite{fioetcd}. They traced an etcd server and saw that almost
-all writes to its log were 2200 to 2400 bytes, each followed by
-\texttt{fdatasync}. Their test is a sequential write with blocks of 2300
-bytes and \texttt{fdatasync} after each block. The original article was not reachable, so we read a
-translation of it. We use the same pattern. One thread writes 2300 bytes
-and calls \texttt{fdatasync} after each write, for 120~s. We run this on an ext4 file system on a Ceph
-block volume and on an ext4 file system on a local SATA drive of the load
-node, three times each in turn.
-
-Stage~D measures the layers on the client side. The cluster offers four
-kinds of volume: ext4 or btrfs, each with or with no encryption (dm-crypt
-between the file system and the block volume). We make one volume of each
-kind, write a file of 10~GiB to it, and run the same load on the file with
-direct I/O for 180~s. Then we run the write test of stage~C for 60~s. We do
-this three times and reverse the order of the volumes in one of them. The
-btrfs volumes use the default mount options, so copy-on-write is on.
+Stages~C and~D measure small synchronous writes and the layers on the
+client side (file system and encryption). They are not about backfill.
+Appendix~\ref{sec:appendix} has their method and results.
 
 Stage~E measures the cost of a slow drive in the set of copies. We make
 three pools with two copies each and place each pool on one pair of OSDs.
@@ -558,98 +542,6 @@ OSD & mClock capacity (IOPS) & Replica write (ms) \\
 A & 63{,}460 & 0.93 \\
 B & 12{,}809 & 1.43 \\
 C & 75{,}857 & 4.97 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\subsection{Small synchronous writes}\label{sec:fsync}
-Table~\ref{tab:fsync} compares the Ceph volume with the local drive. On the
-Ceph volume one \texttt{fdatasync} takes 6.6~ms in the mean, and the writer
-completes 151 writes per second. On the local drive the values are 0.42~ms
-and 1596 writes per second. The three runs of each kind agree within 1\%
-in the mean. The 99th percentile on the Ceph volume is 13.7 to 14.8~ms. The
-etcd documentation states that the 99th percentile of the fsync time of
-the etcd write-ahead log must be below 10~ms, and that a slow disk can
-cause lost heartbeats and a new leader election~\cite{etcdfaq}. Our test
-measures \texttt{fdatasync} with fio and not the metric of a running etcd,
-so the comparison is approximate. Olivi and Spreitzer report that the two
-values agreed in their traces. They also warn that the test is the only
-load on the disk, and that a real etcd shares the disk with other
-writes~\cite{fioetcd}. A result close to 10~ms is therefore not fast
-enough. The documentation names virtual network
-disks as a case of slow disks. It does not mention Ceph.
-
-The documentation of OpenShift is more direct. It asks for a block device
-that completes sequential writes of 8~KB with \texttt{fdatasync} in less
-than 10~ms, and it advises against network storage for etcd. It names the
-Ceph block device as a kind of storage with unpredictable
-latency~\cite{ocpetcd}. It gives no measurement. Our result gives a number
-for this advice on one cluster: the Ceph volume is 16 times slower than
-the local drive in the mean and exceeds the limit at the 99th percentile.
-The same documentation states a second remedy. If a slow disk causes many
-leader elections, the operator can select longer etcd timers. We did not
-test this. In
-stage~D the mean on new volumes of the same kind was 5.0 to 8.0~ms, so the
-value depends on the volume or on the state of the cluster. The ratio to
-the local drive stays above ten.
-
-\begin{table}[t]
-\centering\small
-\caption{One writer with \texttt{fdatasync} after each write of 2300
-bytes. Three runs each. Times in ms. p99 is the 99th
-percentile.}\label{tab:fsync}
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}lrrr@{}}
-\toprule
-Storage (ext4) & Writes/s & Mean & p99 \\
-\midrule
-Local SATA drive & 1596 & 0.42 & 1.34 \\
-Ceph block volume & 151 & 6.57 & 13.7 to 14.8 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\subsection{File system and encryption on the client side}\label{sec:layers}
-Table~\ref{tab:layers2} shows the four kinds of volume. Two results hold in
-all three rounds.
-
-First, the btrfs volumes did not reach the offered load. They completed 47
-to 50\% of the 2000 requests per second, and the median latency was 31~ms
-for reads and for writes. With a queue depth of 32 this is the latency of a
-saturated volume. The values of the three rounds agree within 5\% in the
-median. The ext4 volumes reached the load in each round. The write test
-agrees: one \texttt{fdatasync} on btrfs takes 12.5 to 14.4~ms, about two
-times the value on ext4. A probable cause is copy-on-write, which writes
-new metadata for each overwrite. We did not test btrfs with copy-on-write
-off.
-
-Second, we see no cost of encryption. The encrypted ext4 volume has a lower
-99th percentile than the plain ext4 volume in each round. Encryption does
-not make a volume faster, so the two volumes differ in some other way, for
-example in the placement of their objects. The correct statement is that
-the cost of dm-crypt on the client side is smaller than the difference
-between two volumes. For btrfs the two volumes agree within 5\%. A report
-of the Ceph project found a cost of 17\% for 4~KiB writes at
-saturation~\cite{cephcrypt}. Our load is far below saturation on ext4.
-
-One round of the plain ext4 volume has a 99th percentile of 22.9~ms against
-13.0 and 13.7~ms in the other rounds. We do not know the cause.
-
-\begin{table}[t]
-\centering\small
-\caption{Four kinds of volume under the same load. Each cell has the
-values of the three rounds. Load is the share of the offered load that
-the volume completed. The fdatasync column is the mean time of one
-call. p99 is the 99th percentile.}\label{tab:layers2}
-\footnotesize\setlength{\tabcolsep}{3pt}
-\begin{tabular}{@{}lrrr@{}}
-\toprule
-Volume & Load & Read p99 (ms) & fdatasync (ms) \\
-\midrule
-ext4 & 100\% & 13.7, 22.9, 13.0 & 7.3, 8.0, 5.0 \\
-ext4, encr. & 100\% & 11.6, 10.9, 10.8 & 8.0, 8.3, 5.1 \\
-btrfs & 48 to 50\% & 57.9, 56.9, 65.3 & 14.4, 13.2, 13.6 \\
-btrfs, encr. & 47 to 48\% & 58.5, 60.6, 59.0 & 13.1, 13.1, 12.5 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1146,4 +1038,123 @@ translation at \url{https://habr.com/ru/companies/slurm/articles/450892/}
 chapters 1 to 3. Read 10 December 2026.
 \url{https://docs.redhat.com/en/documentation/openshift_container_platform/4.19/html/etcd/etcd-practices}
 \end{thebibliography}
+
+\appendix
+\section{Synchronous writes and client-side layers}\label{sec:appendix}
+These two stages ran with no backfill. They describe the volume that a
+client of this cluster gets.
+
+\subsection{Method}
+Stage~C measures small synchronous writes, the pattern of a consensus log
+such as etcd. The etcd documentation recommends fio for such a
+test~\cite{etcdfaq} and links to an article of Olivi and
+Spreitzer~\cite{fioetcd}. They traced an etcd server and saw that almost
+all writes to its log were 2200 to 2400 bytes, each followed by
+\texttt{fdatasync}. Their test is a sequential write with blocks of 2300
+bytes and \texttt{fdatasync} after each block. The original article was not reachable, so we read a
+translation of it. We use the same pattern. One thread writes 2300 bytes
+and calls \texttt{fdatasync} after each write, for 120~s. We run this on an ext4 file system on a Ceph
+block volume and on an ext4 file system on a local SATA drive of the load
+node, three times each in turn.
+
+Stage~D measures the layers on the client side. The cluster offers four
+kinds of volume: ext4 or btrfs, each with or with no encryption (dm-crypt
+between the file system and the block volume). We make one volume of each
+kind, write a file of 10~GiB to it, and run the same load on the file with
+direct I/O for 180~s. Then we run the write test of stage~C for 60~s. We do
+this three times and reverse the order of the volumes in one of them. The
+btrfs volumes use the default mount options, so copy-on-write is on.
+
+\subsection{Results: small synchronous writes}\label{sec:fsync}
+Table~\ref{tab:fsync} compares the Ceph volume with the local drive. On the
+Ceph volume one \texttt{fdatasync} takes 6.6~ms in the mean, and the writer
+completes 151 writes per second. On the local drive the values are 0.42~ms
+and 1596 writes per second. The three runs of each kind agree within 1\%
+in the mean. The 99th percentile on the Ceph volume is 13.7 to 14.8~ms. The
+etcd documentation states that the 99th percentile of the fsync time of
+the etcd write-ahead log must be below 10~ms, and that a slow disk can
+cause lost heartbeats and a new leader election~\cite{etcdfaq}. Our test
+measures \texttt{fdatasync} with fio and not the metric of a running etcd,
+so the comparison is approximate. Olivi and Spreitzer report that the two
+values agreed in their traces. They also warn that the test is the only
+load on the disk, and that a real etcd shares the disk with other
+writes~\cite{fioetcd}. A result close to 10~ms is therefore not fast
+enough. The documentation names virtual network
+disks as a case of slow disks. It does not mention Ceph.
+
+The documentation of OpenShift is more direct. It asks for a block device
+that completes sequential writes of 8~KB with \texttt{fdatasync} in less
+than 10~ms, and it advises against network storage for etcd. It names the
+Ceph block device as a kind of storage with unpredictable
+latency~\cite{ocpetcd}. It gives no measurement. Our result gives a number
+for this advice on one cluster: the Ceph volume is 16 times slower than
+the local drive in the mean and exceeds the limit at the 99th percentile.
+The same documentation states a second remedy. If a slow disk causes many
+leader elections, the operator can select longer etcd timers. We did not
+test this. In
+stage~D the mean on new volumes of the same kind was 5.0 to 8.0~ms, so the
+value depends on the volume or on the state of the cluster. The ratio to
+the local drive stays above ten.
+
+\begin{table}[t]
+\centering\small
+\caption{One writer with \texttt{fdatasync} after each write of 2300
+bytes. Three runs each. Times in ms. p99 is the 99th
+percentile.}\label{tab:fsync}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Storage (ext4) & Writes/s & Mean & p99 \\
+\midrule
+Local SATA drive & 1596 & 0.42 & 1.34 \\
+Ceph block volume & 151 & 6.57 & 13.7 to 14.8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Results: file system and encryption on the client side}\label{sec:layers}
+Table~\ref{tab:layers2} shows the four kinds of volume. Two results hold in
+all three rounds.
+
+First, the btrfs volumes did not reach the offered load. They completed 47
+to 50\% of the 2000 requests per second, and the median latency was 31~ms
+for reads and for writes. With a queue depth of 32 this is the latency of a
+saturated volume. The values of the three rounds agree within 5\% in the
+median. The ext4 volumes reached the load in each round. The write test
+agrees: one \texttt{fdatasync} on btrfs takes 12.5 to 14.4~ms, about two
+times the value on ext4. A probable cause is copy-on-write, which writes
+new metadata for each overwrite. We did not test btrfs with copy-on-write
+off.
+
+Second, we see no cost of encryption. The encrypted ext4 volume has a lower
+99th percentile than the plain ext4 volume in each round. Encryption does
+not make a volume faster, so the two volumes differ in some other way, for
+example in the placement of their objects. The correct statement is that
+the cost of dm-crypt on the client side is smaller than the difference
+between two volumes. For btrfs the two volumes agree within 5\%. A report
+of the Ceph project found a cost of 17\% for 4~KiB writes at
+saturation~\cite{cephcrypt}. Our load is far below saturation on ext4.
+
+One round of the plain ext4 volume has a 99th percentile of 22.9~ms against
+13.0 and 13.7~ms in the other rounds. We do not know the cause.
+
+\begin{table}[t]
+\centering\small
+\caption{Four kinds of volume under the same load. Each cell has the
+values of the three rounds. Load is the share of the offered load that
+the volume completed. The fdatasync column is the mean time of one
+call. p99 is the 99th percentile.}\label{tab:layers2}
+\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Volume & Load & Read p99 (ms) & fdatasync (ms) \\
+\midrule
+ext4 & 100\% & 13.7, 22.9, 13.0 & 7.3, 8.0, 5.0 \\
+ext4, encr. & 100\% & 11.6, 10.9, 10.8 & 8.0, 8.3, 5.1 \\
+btrfs & 48 to 50\% & 57.9, 56.9, 65.3 & 14.4, 13.2, 13.6 \\
+btrfs, encr. & 47 to 48\% & 58.5, 60.6, 59.0 & 13.1, 13.1, 12.5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 \end{document}
