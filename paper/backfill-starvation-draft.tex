@@ -11,7 +11,7 @@ A Measurement on a Small Ceph Cluster with Consumer NVMe Drives}
 \small Department of Computer Engineering, Tech University of Korea\\
 \small Siheung, Republic of Korea\\
 \small \texttt{jiholee@tukorea.ac.kr}}
-\date{Draft 2, 11 December 2026. Not peer reviewed. All measured stages (A to P) are in the text.}
+\date{Draft 3, 11 December 2026. Not peer reviewed. All measured stages (A to P) are in the text.}
 \begin{document}
 \maketitle
 
@@ -21,7 +21,7 @@ the same drives as the clients. We measure what a client loses during a
 backfill on a three-node cluster with second-hand consumer NVMe drives. The
 backfill rebuilds one copy of a 150~GiB pool. With the recovery limits of
 this cluster (64 concurrent backfills for each daemon) a client that offers
-2000 requests per second completes 7 to 10\% of them in 14 of 15 runs, and
+2000 requests per second completes 7 to 10\% of them in 11 runs, and
 the 99th percentile of the read latency rises from 9~ms to more than
 1.3~s. With the default limit of one backfill the client completes 23 to
 71\% in three runs. We then test what changes this. Seven things do not:
@@ -32,10 +32,12 @@ and virtual machines on the same hosts. One thing does: a limit on the
 recovery class of mClock returns 75 to 80\% of the load to the client and
 makes the backfill three times longer. We also find that the capacity
 benchmark of Ceph returns values between 5300 and 86{,}700 requests per
-second for one drive. We did not establish the cause of the starvation.
-One drive stops for 17 to 39~s during a long write, but a control
-experiment does not single out this drive. The cluster is small and its
-drives are of unequal speed. We state these limits with the results.
+second for one drive. We did not establish the cause of the starvation. One drive stops for 17
+to 39~s during a long write, and the daemon on this drive aborted 18 times
+during our backfills. The starvation is the same in the runs with no
+abort, and a control experiment does not single out this drive. The
+cluster is small and its drives are of unequal speed. We state these
+limits with the results.
 \end{abstract}
 
 \section{Introduction}
@@ -689,8 +691,8 @@ percentile 255 to 304~ms), and with backfill it completes 31\%.
 \caption{Client latency with and with no backfill, profile
 \texttt{balanced}, stored capacity values. Read p99 is the 99th percentile of the read latency in ms.
 Done is the share of the offered load that the client completed during
-backfill. The first row has five runs with backfill, the other rows have
-two.}\label{tab:loads}
+backfill. The first row has four runs with backfill, the other rows have
+two. OSD~B aborted in the second run of the second row.}\label{tab:loads}
 \footnotesize\setlength{\tabcolsep}{3pt}
 \begin{tabular}{@{}lrrr@{}}
 \toprule
@@ -715,37 +717,36 @@ All runs of this section used the recovery limits of the cluster
 (Section~\ref{sec:method}).
 
 \subsection{Two mClock settings that do not help}\label{sec:knobs}
-Table~\ref{tab:knobs} compares three configurations with five runs each.
+Table~\ref{tab:knobs} compares three configurations.
 The capacity values of configuration C come from the long benchmark in
 Table~\ref{tab:capacity}. We read the values from each running OSD before
 each run, so the settings were in effect.
 
 \begin{table}[t]
 \centering\small
-\caption{Base load during backfill for three mClock configurations, five
-runs each. S: stored capacity. C: new capacity. P: new capacity and profile
-\texttt{high\_client\_ops}. One run of C is different and is in the text.
-Times in ms.}\label{tab:knobs}
+\caption{Base load during backfill for three mClock configurations. We
+measured five runs each and show the runs with no abort of an OSD
+(Section~\ref{sec:aborts}). S: stored capacity. C: new capacity. P: new capacity and profile
+\texttt{high\_client\_ops}. Times in ms.}\label{tab:knobs}
 \footnotesize\setlength{\tabcolsep}{3pt}
 \begin{tabular}{@{}lrrr@{}}
 \toprule
 Config. & Done & Read p99 & Write p50 \\
 \midrule
-S & 8 to 10\% & 1317 to 1468 & 55 to 82 \\
+S (four runs) & 8 to 10\% & 1317 to 1468 & 55 to 82 \\
 C (four runs) & 7 to 10\% & 1552 to 1787 & 56 to 94 \\
-P & 7 to 9\% & 1300 to 1854 & 52 to 91 \\
+P (three runs) & 7 to 9\% & 1300 to 1854 & 72 to 91 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Fourteen of the fifteen runs agree. The client completes 7 to 10\% of the
-load in each configuration. A correct capacity value does not help, and the
-profile that favors clients does not help. In one run of configuration C
-the client completed 54\% of the load with a read 99th percentile of
-325~ms. In that run the backfill took 319~s, and in the other runs for
-which we have the time it took 171 to 196~s. The other four runs of the
-same configuration do not show this, so we count it as variation between
-runs. We do not know its cause.
+The eleven runs with no abort agree. The client completes 7 to 10\% of
+the load in each configuration. A correct capacity value does not help,
+and the profile that favors clients does not help. In four runs OSD~B
+aborted during the measurement. Three of them gave the same result (7 to
+9\%). In the fourth, a run of configuration C, OSD~B aborted two times,
+the backfill took 319~s in place of 171 to 196~s, and the client completed
+54\% of the load with a read 99th percentile of 325~ms.
 
 \subsection{The kernel scheduler}\label{sec:sched}
 We found no effect of the kernel I/O scheduler in three tests.
@@ -849,8 +850,33 @@ not confirm the mechanism in the drive.
 
 The backfill writes about 50~GB to each OSD in three minutes. That is
 enough to bring OSD~B to its slow phase. This made the drive our first
-explanation for the starvation. The control experiments of the next
-section do not confirm it.
+explanation for the starvation.
+
+\subsection{Aborts of OSD B}\label{sec:aborts}
+After the measurements we found that the daemon of OSD~B had aborted 18
+times in the three days of the study. The other two OSDs did not abort.
+Each abort fell in a backfill of the test pool. Twelve fell inside a
+measurement, and six of these measurements are runs of this paper. The
+orchestrator started the daemon again in each case, and the scripts did
+not see it.
+
+We have the log of one abort. BlueStore reports two operations that took
+8.2~s. Then the kernel refuses new asynchronous I/O requests with the
+error \texttt{EAGAIN}. BlueStore tries 16 times and then stops the daemon
+with a failed assertion in \texttt{KernelDevice::aio\_submit}. The thread
+was reading an object for the backfill. The kernel log has no NVMe error,
+and the drive reports no media error. The drive did not fail. It stopped
+answering for some seconds, and the OSD did not survive that.
+
+The aborts do not explain the starvation. Table~\ref{tab:knobs} has only
+runs with no abort, and stages W, O, and~N have no abort at all. The
+aborts do change single runs. The one run in which the client completed
+54\% of its load is a run with two aborts. A possible reason is that the
+pool serves the client from the two other OSDs while OSD~B is down. We
+did not test this.
+
+The host of OSD~B has records of 42 earlier aborts from the five months
+before the study. We do not have their logs.
 
 \subsection{Control experiments}\label{sec:controls}
 \emph{Recovery limits.} Table~\ref{tab:limits} compares three levels. With
@@ -877,7 +903,7 @@ offered load that the client completed. Read p99 in ms.}\label{tab:limits}
 \toprule
 Limit & Time (s) & Done & Read p99 \\
 \midrule
-64 backfills, 14 of 15 runs & 171 to 196 & 7 to 10\% & 1300 to 1854 \\
+64 backfills, 11 runs & 171 to 196 & 7 to 10\% & 1300 to 1854 \\
 1 backfill, 3 runs & 368 to 407 & 23 to 71\% & 135 to 535 \\
 64, recovery limit 0.1, 2 runs & 523, 545 & 80\%, 75\% & 156, 171 \\
 \bottomrule
@@ -922,7 +948,8 @@ B and C & 100\% & 11.9, 19.0 & 24.5, 54.3 \\
 \emph{Virtual machines and memory.} With the two virtual machines stopped,
 the baseline did not change (99th percentile of reads 150 and 152~ms with
 the machines, 152 and 152~ms with no machines). A backfill with the
-machines stopped left the client 7\% and 4\% of its load. With an OSD
+machines stopped left the client 7\% and 4\% of its load. OSD~B aborted
+in the second of these two runs. With an OSD
 memory target of 4~GiB and the machines stopped, the client completed 9\%,
 8\%, and 5\%. Neither the machines nor the low memory target explains the
 starvation.
@@ -938,8 +965,9 @@ was weaker when the backfill was slower. It does not need mClock, a wrong capaci
 value, a certain kernel scheduler, a certain load, low memory, or other
 work on the hosts. The slow requests wait for commits on the drives
 (Section~\ref{sec:where}), and one drive stops under a long write
-(Section~\ref{sec:sustained}). These facts agree with a drive that cannot
-hold the write rate of the backfill. The pools on OSD pairs do not show
+(Section~\ref{sec:sustained}). The OSD on this drive aborts during
+backfill (Section~\ref{sec:aborts}). These facts agree with a drive that
+cannot hold the write rate of the backfill. The pools on OSD pairs do not show
 that this drive alone is the cause. The cause is open.
 
 \section{Limits}
@@ -953,6 +981,9 @@ apply to operators who use consumer drives.
 \item The recovery limits of this cluster are far above the defaults. Most
 runs used them. The default limit has three runs, and they differ much.
 \item We did not establish the cause of the starvation.
+\item OSD~B aborted in six runs of this paper. We found this after the
+measurements. We removed four of these runs from Table~\ref{tab:knobs}
+and marked the other two.
 \item The backfill rebuilds a full copy of a pool at once. A drive that
 returns after a short time causes less work.
 \item The comparison with WPQ and the test of the recovery class limit
@@ -975,17 +1006,21 @@ result. The capacity value, the client profile, the kernel I/O scheduler,
 the kind of load, the memory target, and the virtual machines on the hosts
 made no difference. A limit on the recovery class of mClock returned 75 to
 80\% of the load to the client at the cost of a backfill that is three
-times longer. We did not find the cause. The measurements point to the
-write rate that the drives can hold, and they do not prove it.
+times longer. The OSD on one drive aborted 18 times during backfill, after the
+drive stopped answering for seconds. We did not find the cause of the
+starvation. The measurements point to the write rate that the drives can
+hold, and they do not prove it.
 
-For an operator of such a cluster the results give four checks. First,
+For an operator of such a cluster the results give five checks. First,
 read the recovery limits from the running OSD. A value in the
 configuration file of the OSD wins over a value in the configuration
 database. Second, run the capacity benchmark several times and compare the
 results with the stored value. Third, test the sustained write speed of
 each drive with a write that is as large as a backfill. Fourth, measure
 the client latency during a test backfill before a real one occurs, and
-set a limit on the recovery class if the clients stop.
+set a limit on the recovery class if the clients stop. Fifth, count the
+restarts of each OSD after a backfill. An OSD that aborts and starts
+again leaves no trace in the state of the cluster.
 
 \section*{Data and code}
 The scripts of each stage, the results, and the source of this text are

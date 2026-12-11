@@ -1,0 +1,53 @@
+Aborts of osd.1 (OSD B) and the runs in which they fell. Compiled 2026-12-11.
+
+Source of the abort times: the crash directory of the OSD host (one entry for each abort). Times in KST.
+The hosts of osd.0 and osd.2 have no entry in December 2026. The host of osd.1 also has entries from
+July to October 2026 (42 entries), before this study.
+
+Log of the abort of 2026-12-11 19:43:47 (the only one whose log we still have):
+  bluestore log_latency slow operation observed for submit_transact, latency = 8.2 s  (two times)
+  bdev aio_submit retries 16
+  bdev aio submit got (11) Resource temporarily unavailable
+  KernelDevice.cc: 1020: FAILED ceph_assert(r == 0)  in KernelDevice::aio_submit
+  call path: PrimaryLogPG::prep_backfill_object_push > ReplicatedBackend::build_push_op > BlueStore::readv
+The kernel log of the host has no NVMe error. SMART of the drive: media_errors 0, num_err_log_entries 0,
+critical_warning 0, percentage_used 1%.
+
+Abort              Where
+12-10 04:00:28     in the measurement of F 4-mq-deadline-bfyes (stage F is not used in the paper)
+12-10 04:23:48     in the measurement of F 7-none-bfyes (not used)
+12-10 15:37:51     in the measurement of I 1-S (78 s after its begin)
+12-10 16:00:56     in the measurement of I 4-P (67 s)
+12-10 16:09:55     in the measurement of I 5-C (137 s)
+12-10 16:11:01     in the rest of the backfill of I 5-C, after its measurement
+12-10 17:34:26     350 s before the begin of L 1-1-S-mix-bfyes (during the setup of stage L)
+12-10 18:02:12     in the measurement of L 1-4-P-mix-bfyes (51 s)
+12-10 19:18:08     in the measurement of L 2-11-S-rd-bfyes (153 s of 158 s)
+12-11 03:49:01     in the measurement of K 6-vmoff-bfyes (30 s)
+12-11 13:32:53     in the measurement of Q-1-l50 (156 s of 176 s)
+12-11 13:46:47     in the rest of the backfill of Q-2-l50
+12-11 14:22:20     in the measurement of Q-2-b64 (29 s)
+12-11 14:25:18     in the rest of the backfill of Q-2-b64
+12-11 16:13:09     in the measurement of Q-3-l10 (29 s)
+12-11 18:23:17     in the measurement of Q-3-b64 (70 s)
+12-11 19:36:00     in a timed backfill with no client load (probe)
+12-11 19:43:47     in a timed backfill with no client load (probe)
+
+18 aborts in three days. All fell in a backfill of the test pool or in the setup of one.
+84 runs with backfill in all stages. 12 aborts fell inside a measurement.
+No abort in stages H, N (N1, N2), W, N1b, O, L3.
+
+Runs of the paper with an abort inside the measurement: I 1-S, I 4-P, I 5-C, L 1-4-P, L 2-11-S-rd, K 6.
+
+Base load during backfill, stages I and L1, runs with no abort (done = share of the offered load, read p99 and write p50 in ms):
+  S  I-6 9.8% 1384 69.7 | I-7 9.5% 1317 55.3 | L-1-1 8.3% 1468 82.3 | L-1-6 9.7% 1384 58.5
+  C  I-2 7.4% 1787 61.6 | I-8 8.8% 1552 57.4 | L-1-2 9.1% 1569 93.8 | L-1-5 9.6% 1569 55.8
+  P  I-3 8.7% 1787 71.8 | I-9 8.1% 1300 83.4 | L-1-3 7.3% 1854 90.7
+Runs with an abort:
+  I-1-S 8.8% 1418 60.0 | I-4-P 8.7% 1351 52.2 | L-1-4-P 6.8% 1535 78.1
+  I-5-C 54% 325 4.9  (two aborts, backfill 319 s. This is the run that differs from the other 14.)
+
+Stage Q (27 runs) is not used for results. The backfill time of the same condition changed after the first run
+with the mClock profile custom (b64: 171 to 196 s on 10 December, 473 to 544 s in stage Q), and four runs had an abort.
+Timed backfills with no client load after stage Q: 525 s, 430 s (after a change of the profile to custom and back,
+with an abort inside), 192 s.
