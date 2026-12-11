@@ -1,5 +1,7 @@
 .DS_Store
-results/raw/
+results/raw/*
+!results/raw/*.tar.gz
+!results/raw/README.md
 *.aux
 *.log
 *.out
