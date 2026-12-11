@@ -261,6 +261,58 @@ drives and SATA drives. We did not find a report for NVMe drives, and we
 did not find a measurement of the effect of a wrong value on client
 latency.
 
+\textbf{Recovery and foreground work.} Wang et al. study recovery in a
+storage system of Alibaba with three copies of the data~\cite{dayu}. That
+system caps the recovery traffic of each node. With static caps of 90 and
+150~MB/s the 90th percentile of the foreground latency rose to 4.2 to 48
+times the ideal value. Their scheduler plans the recovery around the
+foreground traffic. The nodes have hard disk drives, and the network is
+the bottleneck. Kadekodi et al. show that the I/O of a change of
+redundancy can take all the I/O bandwidth of a cluster for weeks, and
+they hold it below a cap of 5\%~\cite{pacemaker}. Their numbers come from
+a simulation with logs of hard disk drives. Zhu et al. combine priorities
+with rate limits for workloads that share storage. In their tests only
+the rate limits contained a workload of high priority that
+misbehaved~\cite{pmeister}. Wachs et al. state the goal that each
+workload on a shared storage server keeps a set fraction of the
+throughput that it has alone~\cite{argon}. None of these four studies
+uses Ceph. Our result agrees with them in one point: a limit on the
+background work protected the client, and a profile that favors the
+client did not.
+
+The closest report that we found is a bug report of Red
+Hat~\cite{rhbz2126559}. On a cluster with 192 OSDs and Ceph 17.2.1, the
+client rate during the recovery from the loss of one node was about
+90{,}850 operations per second with WPQ and 583 with mClock. The report
+was closed with a fix in version 17.2.5. The public part of the report
+does not state the cause. Our cluster runs version 20.2.4, and on it WPQ
+and mClock give the same result.
+
+\textbf{Slow drives.} Hao et al. analyze 458{,}482 disks and 4069
+solid-state drives in RAID groups~\cite{tailstore}. A drive is slow, with
+at least two times the median latency of its group, in 0.22\% of the disk
+hours and 0.58\% of the solid-state drive hours, and a slow drive degrades
+its whole group. Gunawi et al. collect 101 reports of hardware that is
+slow and not dead from 12 institutions, and they name a transient stop as
+one of four symptoms~\cite{failslow}. Lu et al. found 304 such drives
+among 248{,}000 drives of a cloud provider in 10 months. They state that
+writes suffer most, because most clusters wait for the acknowledgments of
+all three copies~\cite{perseus}. Panda et al. describe a case in which
+one degraded node took the rate of a cluster from about 100{,}000
+operations per second to almost zero~\cite{iaso}. Yan et al. study
+garbage collection inside a solid-state drive. In their simulator the
+base design is 5.6 to 138 times slower between the 99th and the 99.99th
+percentile than a drive with no garbage collection~\cite{ttflash}. Ngo et
+al. show the same weakness for consensus protocols: with a pause of 40~ms
+in one replica, the latency of Multi-Paxos and EPaxos rose to about
+40~ms~\cite{copilot}. These studies use enterprise systems, simulators,
+or injected delays. We did not find a measurement of consumer NVMe drives
+below Ceph.
+
+\textbf{Ceph on flash.} Oh et al. name four bottlenecks of Ceph on
+solid-state drives and remove them~\cite{afceph}. Their test has four OSD
+nodes with ten SATA drives each and no recovery.
+
 \textbf{Scheduling across layers.} Yang et al. schedule at three levels of
 one machine: the block layer, the system call layer, and the page
 cache~\cite{split}. All causes that they name are above the block layer.
@@ -1037,6 +1089,59 @@ translation at \url{https://habr.com/ru/companies/slurm/articles/450892/}
 \bibitem{ocpetcd} Red Hat. OpenShift Container Platform 4.19, etcd,
 chapters 1 to 3. Read 10 December 2026.
 \url{https://docs.redhat.com/en/documentation/openshift_container_platform/4.19/html/etcd/etcd-practices}
+\bibitem{dayu} Z. Wang, G. Zhang, Y. Wang, Q. Yang, and J. Zhu. Dayu: Fast
+and low-interference data recovery in very-large storage systems. In
+\emph{2019 USENIX Annual Technical Conference (USENIX ATC 19)}, pages 993
+to 1008, 2019.
+\bibitem{pacemaker} S. Kadekodi, F. Maturana, S. J. Subramanya, J. Yang,
+K. V. Rashmi, and G. R. Ganger. PACEMAKER: Avoiding HeART attacks in
+storage clusters with disk-adaptive redundancy. In \emph{14th USENIX
+Symposium on Operating Systems Design and Implementation (OSDI 20)}, pages
+369 to 385, 2020.
+\bibitem{pmeister} T. Zhu, A. Tumanov, M. A. Kozuch, M. Harchol-Balter, and
+G. R. Ganger. PriorityMeister: Tail latency QoS for shared networked
+storage. In \emph{Proc. ACM Symposium on Cloud Computing (SoCC '14)}, 2014.
+doi:10.1145/2670979.2671008
+\bibitem{argon} M. Wachs, M. Abd-El-Malek, E. Thereska, and G. R. Ganger.
+Argon: Performance insulation for shared storage servers. In \emph{5th
+USENIX Conference on File and Storage Technologies (FAST 07)}, pages 61 to
+76, 2007.
+\bibitem{rhbz2126559} T. Wilkinson. [Workload-DFG] mclock backfill is
+getting higher priority than WPQ. Red Hat Bugzilla, bug 2126559, 2022. Read
+11 December 2026. \url{https://bugzilla.redhat.com/show_bug.cgi?id=2126559}
+\bibitem{tailstore} M. Hao, G. Soundararajan, D. Kenchammana-Hosekote,
+A. A. Chien, and H. S. Gunawi. The tail at store: A revelation from
+millions of hours of disk and SSD deployments. In \emph{14th USENIX
+Conference on File and Storage Technologies (FAST 16)}, pages 263 to 276,
+2016.
+\bibitem{failslow} H. S. Gunawi, R. O. Suminto, R. Sears, C. Golliher,
+S. Sundararaman, X. Lin, T. Emami, W. Sheng, N. Bidokhti, C. McCaffrey,
+G. Grider, P. M. Fields, K. Harms, R. B. Ross, A. Jacobson, R. Ricci,
+K. Webb, P. Alvaro, H. B. Runesha, M. Hao, and H. Li. Fail-slow at scale:
+Evidence of hardware performance faults in large production systems. In
+\emph{16th USENIX Conference on File and Storage Technologies (FAST 18)},
+pages 1 to 14, 2018.
+\bibitem{perseus} R. Lu, E. Xu, Y. Zhang, F. Zhu, Z. Zhu, M. Wang, Z. Zhu,
+G. Xue, J. Shu, M. Li, and J. Wu. Perseus: A fail-slow detection framework
+for cloud storage systems. In \emph{21st USENIX Conference on File and
+Storage Technologies (FAST 23)}, pages 49 to 64, 2023.
+\bibitem{iaso} B. Panda, D. Srinivasan, H. Ke, K. Gupta, V. Khot, and
+H. S. Gunawi. IASO: A fail-slow detection and mitigation framework for
+distributed storage services. In \emph{2019 USENIX Annual Technical
+Conference (USENIX ATC 19)}, pages 47 to 62, 2019.
+\bibitem{ttflash} S. Yan, H. Li, M. Hao, M. H. Tong, S. Sundararaman,
+A. A. Chien, and H. S. Gunawi. Tiny-tail flash: Near-perfect elimination of
+garbage collection tail latencies in NAND SSDs. In \emph{15th USENIX
+Conference on File and Storage Technologies (FAST 17)}, pages 15 to 28,
+2017.
+\bibitem{copilot} K. Ngo, S. Sen, and W. Lloyd. Tolerating slowdowns in
+replicated state machines using copilots. In \emph{14th USENIX Symposium on
+Operating Systems Design and Implementation (OSDI 20)}, pages 583 to 598,
+2020.
+\bibitem{afceph} M. Oh, J. Eom, J. Yoon, J. Y. Yun, S. Kim, and H. Y. Yeom.
+Performance optimization for all flash scale-out storage. In \emph{2016
+IEEE International Conference on Cluster Computing (CLUSTER)}, pages 316 to
+325, 2016. doi:10.1109/CLUSTER.2016.11
 \end{thebibliography}
 
 \appendix
