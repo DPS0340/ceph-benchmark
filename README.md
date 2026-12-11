@@ -2,9 +2,11 @@
 
 Measurements of client latency on a small Ceph cluster with NVMe drives.
 
-The question: Ceph gives each kind of work (client requests, backfill, scrub) a share of an OSD with the mClock scheduler. Below mClock there are more queues: BlueStore, an encryption layer, the I/O scheduler of the Linux kernel, and the queue of the drive. How much do these lower queues change the latency that a client sees while a backfill runs?
+The question: a Ceph cluster repairs lost copies with a backfill, and the backfill uses the same drives as the clients. How much service does a client lose during a backfill on consumer NVMe drives, and which settings change that?
 
-Status: work in progress. Stage 1 (noise between identical runs) is complete, see `results/stage1-noise.txt`. All stages ran once, see `results/stages-c-to-g.txt` and the limits listed at its top. Stage G (`scripts/stage-g.sh`) adds the kyber scheduler and repeats the capacity benchmark of each OSD at three sizes.
+The study started with a narrower question about the queues below the mClock scheduler of Ceph (BlueStore, encryption, the I/O scheduler of the Linux kernel, the drive). The kernel scheduler made no difference. The larger result is the loss of client service during backfill.
+
+Status: all stages (A to P) are measured and are in the draft `paper/backfill-starvation-draft.pdf`. The draft is not peer reviewed. Summaries are in `results/`, and the raw files with host names removed are in `results/raw/`. The cause of the starvation is open.
 
 ## Contents
 

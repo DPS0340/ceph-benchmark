@@ -61,7 +61,8 @@ all present but in the wrong place is in the best-effort
 class~\cite{cephsrc}. The operator selects a profile, and the
 profile sets the three values for each class.
 
-mClock controls one queue. A request that leaves this queue is not complete.
+mClock controls one queue, and this fact was the start of our study. A
+request that leaves this queue is not complete.
 It goes to BlueStore, which writes data to the block device and metadata to
 RocksDB~\cite{bluestore}. If the device is encrypted, the request goes through dm-crypt,
 which encrypts in its own work queues. Then the request enters the block
@@ -205,9 +206,9 @@ percentile of the read latency of a sensitive job had no bound when other
 jobs wrote to the same drive. Kyber and BFQ lowered it by up to 99.3\%.
 \texttt{mq-deadline} did not, because it does not put reads before writes.
 The cost is processor time: BFQ and \texttt{mq-deadline} lost up to 63.4\%
-of the throughput when the processor was saturated. The study used fio on
-local drives with no storage system above them. A Ceph OSD during backfill is such a case: client work
-and repair work interfere on one drive.
+of the throughput when the processor was saturated. The study used fio on local drives with no storage system above them. A
+Ceph OSD during backfill has the same kind of interference: client work
+and repair work share one drive.
 
 \subsection{Tail latency and replication}
 Dean and Barroso show that when a request waits for several sub-requests,
@@ -324,7 +325,7 @@ Load generator & A fourth host with no OSD \\
 \end{tabular}
 \end{table}
 
-Four properties of this cluster limit what the results mean.
+Five properties of this cluster limit what the results mean.
 
 \emph{Unequal, second-hand drives.} The three drives are consumer models
 from three makers, and all three are second-hand. The capacity that mClock
@@ -332,7 +333,19 @@ stored is 63{,}460, 12{,}809, and 75{,}857 requests per second for OSDs A,
 B, and C. Drive C reports 27\% wear and the others 1\%.
 
 \emph{Memory.} The OSD memory target is 1~GiB. The default is 4~GiB. The
-host of OSD~C also runs a virtual machine and has little free memory.
+hosts of OSDs B and C each run a virtual machine, and the host of OSD~C
+has little free memory.
+
+\emph{Recovery limits.} The configuration database of this cluster limits
+each OSD to one backfill at a time (\texttt{osd\_max\_backfills} 1). The
+running OSDs report 64. The reason is a second place of configuration. The
+deployment gives each OSD a configuration file, and this file sets 64
+concurrent backfills and 200 active recovery operations. A value in the
+file wins over a value in the database. These limits are far above the
+defaults of Ceph, so a backfill on this cluster is much more aggressive
+than on a default installation. All runs used these limits if we do not
+state other values. Section~\ref{sec:controls} has runs with the default
+limits.
 
 \emph{Encryption.} Each OSD runs on a dm-crypt device. The kernel scheduler
 acts on the NVMe device below dm-crypt. We have no OSD with no encryption
@@ -392,9 +405,9 @@ test~\cite{etcdfaq} and links to an article of Olivi and
 Spreitzer~\cite{fioetcd}. They traced an etcd server and saw that almost
 all writes to its log were 2200 to 2400 bytes, each followed by
 \texttt{fdatasync}. Their test is a sequential write with blocks of 2300
-bytes and \texttt{fdatasync} after each block. We use the same pattern. The
-original article was not reachable, so we read a translation of it. One thread writes 2300 bytes and calls \texttt{fdatasync}
-after each write, for 120~s. We run this on an ext4 file system on a Ceph
+bytes and \texttt{fdatasync} after each block. The original article was not reachable, so we read a
+translation of it. We use the same pattern. One thread writes 2300 bytes
+and calls \texttt{fdatasync} after each write, for 120~s. We run this on an ext4 file system on a Ceph
 block volume and on an ext4 file system on a local SATA drive of the load
 node, three times each in turn.
 
@@ -459,7 +472,8 @@ clean cluster between them.
 Stage~K stops the two virtual machines that run on the hosts of OSDs B and
 C, and repeats the baseline, the capacity benchmark, and the backfill.
 Stage~L3 does the same with an OSD memory target of 4~GiB. Both stages ran
-between 03:00 and 05:00.
+between 03:00 and 05:00. Stage~P is one run of the baseline at noon after
+that night.
 
 \section{Results}
 \subsection{Noise between identical runs}\label{sec:noise}
@@ -701,7 +715,8 @@ next. The stored value of 12{,}809 is inside this range. Ceph measures one
 time and keeps the value, so the capacity of such a drive in mClock depends
 on the moment of the first start. The Ceph project calls the benchmark
 unreliable for some drives~\cite{cephtr71941}. This is a measurement of
-that on an NVMe drive.
+that on an NVMe drive. The low values can come from the slow phases of
+this drive (Section~\ref{sec:sustained}). We did not test this link.
 
 \subsection{Client latency during backfill}\label{sec:backfill}
 The backfill of the 150~GiB pool takes about three minutes. In stage~H it
@@ -713,8 +728,8 @@ offered load.
 
 In stages~I and~L the backfill covers the whole measurement.
 Table~\ref{tab:loads} shows the result for four loads with the mClock
-profile \texttt{balanced} and the stored capacity values. With the base load the client completes 8 to 10\% of the
-offered requests. The 99th percentile of the read latency is 1.3 to 1.5~s,
+profile \texttt{balanced} and the stored capacity values. With the base
+load the client completes 8 to 10\% of the offered requests. The 99th percentile of the read latency is 1.3 to 1.5~s,
 about 150 times the value with no backfill. The 99.9th percentile is 6 to
 16~s. The median of the reads stays low (3 to 6~ms), and the median of the
 writes rises from 4.3~ms to 55 to 82~ms. The picture is a service that
@@ -752,17 +767,8 @@ test used enterprise drives and a capacity value that the authors set by
 hand. Our result does not contradict it. It shows that the protection does
 not carry over to this hardware with these recovery limits.
 
-\emph{The recovery limits of this cluster.} The configuration database of
-this cluster limits each OSD to one backfill at a time
-(\texttt{osd\_max\_backfills} 1). The running OSDs report 64. The reason
-is a second place of configuration. The deployment gives each OSD a
-configuration file, and this file sets 64 concurrent backfills and 200
-active recovery operations. A value in the file wins over a value in the
-database. All runs in this paper used these values if we do not state
-other values. Section~\ref{sec:controls} has runs with the defaults. They are far above the defaults, so the backfill of this
-cluster is much more aggressive than that of a default installation. An
-earlier version of this draft gave mClock as the reason for the value 64.
-That was wrong.
+All runs of this section used the recovery limits of the cluster
+(Section~\ref{sec:method}).
 
 \subsection{Two mClock settings that do not help}\label{sec:knobs}
 Table~\ref{tab:knobs} compares three configurations with five runs each.
@@ -943,7 +949,7 @@ had the pause between recovery operations that the cluster configures
 specific to mClock.
 
 \emph{Pools on one pair of OSDs.} Table~\ref{tab:pinned} shows the backfill
-in the pools of stage~N1. The client reached the full load in all six
+in the pools of part~N1 of stage~N. The client reached the full load in all six
 runs, and the 99th percentile of the read latency stayed below 20~ms. The
 two pools that contain OSD~B are not worse than the pool that does not.
 This backfill is different from the main test in three ways. It builds the
@@ -979,12 +985,12 @@ starvation.
 
 The baseline of these two stages is not the baseline of the day. Between
 03:00 and 05:00 the 99th percentile of the reads with no backfill was 87 to
-152~ms, and in the day it was 9~ms. A run at noon after the night gave
+152~ms, and in the day it was 9~ms. The run of stage~P at noon after the night gave
 5.7~ms again. We do not know the reason. We compare the runs of these two
 stages with each other only.
 
-\emph{What the controls leave open.} The starvation needs a backfill of
-the third copy at a high rate. It does not need mClock, a wrong capacity
+\emph{What the controls leave open.} In our runs the starvation appeared in the backfill of the third copy. It
+was weaker when the backfill was slower. It does not need mClock, a wrong capacity
 value, a certain kernel scheduler, a certain load, low memory, or other
 work on the hosts. The slow requests wait for commits on the drives
 (Section~\ref{sec:where}), and one drive stops under a long write
