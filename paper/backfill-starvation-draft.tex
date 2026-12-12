@@ -11,44 +11,41 @@ A Measurement on a Small Ceph Cluster with Consumer NVMe Drives}
 \small Department of Computer Engineering, Tech University of Korea\\
 \small Siheung, Republic of Korea\\
 \small \texttt{jiholee@tukorea.ac.kr}}
-\date{Draft 6, 12 December 2026. Not peer reviewed. We report stages A to P, R, and W.}
+\date{Draft 7, 12 December 2026. Not peer reviewed. We report stages A to P, and R to U.}
 \usepackage{graphicx}
 \begin{document}
+\raggedbottom
 \maketitle
 
 \begin{abstract}
-A Ceph cluster repairs lost copies with a backfill, and the backfill uses
-the same drives as the clients. We measure the service that a client keeps
-during a backfill on one three-node cluster with second-hand consumer NVMe
-drives. The backfill rebuilds one copy of a 150~GiB pool. The client is a
-load generator with a target rate of 2000 requests per second and at most
-32 open requests. The operator set the recovery limits to allow 64 concurrent backfills
-per daemon. The client reaches 7 to 10\% of its target rate in 11
-mClock runs with the base load and no abort. The 99th percentile of
-the read latency rises from 9~ms to more than 1.3~s. With one backfill per
-daemon the client reaches 23 to 71\% in three
-runs of stage~O. In five runs of stage~R with a different active
-recovery setting it reaches 68 to 99\%. Under the raised limits we
-tested new mClock capacity values, a profile that favors clients,
-and the older WPQ scheduler. We also varied the kernel I/O scheduler,
-the kind of load, the daemon memory, and virtual machines on the hosts.
-We still saw starvation in tests of each change.
-We then combined one backfill per daemon with a limit on the recovery
-class of mClock. In all three runs the client reaches its target during the first
-two minutes we measure. The mean backfill time is 3.5 times
-that of the five earlier runs of stage~R. We did not measure the client for
-the rest of that backfill. After
-we removed this limit, the backfill stayed slow until we restarted the
-OSDs. We do not know the reason. The capacity benchmark of Ceph returns
-values between 5300 and 92{,}300 requests per second for one drive. We did
-not establish the cause of the starvation. In the 11 mClock runs, requests
-wait 39 to 68~ms on average for
-the drive in the object store of one OSD. The two other OSDs have
-means of 4 to 8~ms. The daemon with the longest waits aborted 18 times with the
-raised limits. It did not abort in the 11 backfills of stage~R. We observe
-starvation even in runs with no abort. This is a case study of one small
-cluster with
-drives of unequal speed. We state these limits with the results.
+We measured client service as Ceph rebuilt one copy of a 150~GiB pool
+on a three-node cluster with second-hand consumer NVMe drives.
+The client used fio with a target of 2000 requests per second and at
+most 32 open requests. The operator allowed 64 concurrent backfills per
+object storage daemon (OSD). In 11 mClock runs without an abort,
+backfill took 171 to 196~s. The client reached 7 to 10\% of its
+target over the 120~s we measured. The 99th percentile of read
+latency rose from 9~ms to at least 1.3~s. We did not establish
+the cause of starvation. One OSD aborted 18 times under the
+raised limits.
+
+No OSD aborted in 24 measured backfills with one backfill per OSD.
+In 13 runs without a recovery class limit, the client
+reached 68 to 100\% of its target over 120~s. In three night runs
+with different recovery settings it reached 23 to 71\%.
+
+In stage~U we measured four whole backfills with one backfill per
+OSD. The mean rate met the target in all four runs.
+After a slow period fio sent requests faster to catch up.
+Without a recovery class limit the rate fell below half the target
+for 10 to 14\% of the backfill. When we limited background recovery
+to 0.1 of OSD capacity, this share fell to about 2\%. The mean
+backfill time rose by a factor of 3.1.
+
+In two tests on this cluster with Ceph 20.2.4, we removed the
+\texttt{custom} profile and the limit from the configuration database.
+The OSDs reported a limit of zero, but their schedulers kept the
+limit until we restarted the OSDs.
 \end{abstract}
 
 \section{Introduction}
@@ -122,17 +119,19 @@ mClock~\cite{bufferbloat}. We did not find a measurement of client latency
 during backfill under mClock on consumer drives. We also did not find
 a test of the capacity value on NVMe drives.
 
-This paper started with a narrower question: does the I/O scheduler of the
-kernel change the isolation that mClock gives? We found no effect in our
-tests, and these tests are small. The measurements gave a larger result on
-the way. A backfill takes most
-of the service from the clients. The recovery limits of this cluster are
-far above the defaults.
-With these limits the client reaches less than one tenth of its
-target in our comparison of mClock and WPQ. With one backfill
-per OSD it reaches 23 to 71\% in stage~O. It reaches 68 to 99\% in
-part~A of stage~R. None of the other settings
-that we changed returned the target rate, and a lower recovery limit did.
+We first asked how the kernel I/O scheduler affects the isolation
+that mClock gives clients. We found no effect in our small tests. We did see
+severe starvation when the cluster allowed 64 backfills per OSD.
+In our comparison of mClock and WPQ the client reached less than one
+tenth of its target with either scheduler.
+
+With one backfill per OSD and no recovery class limit, the client
+reached 23 to 71\% of its target in stage~O.
+It reached 68 to 100\% in 13 runs with different recovery settings
+in stages R to T. These measurements cover 120~s each. When we
+measured whole backfills, the mean rate hid long stretches below
+half the target. A limit on the recovery class shortened these
+stretches and lengthened the backfill.
 
 Our contributions are these.
 \begin{itemize}
@@ -209,9 +208,10 @@ one test of 3000 writes. It contains no latency and no behavior under a long loa
 The documentation states that the benchmark can report unrealistic values
 for some drives, and it recommends a separate test with fio in that case.
 
-Ceph has three built-in profiles: \texttt{balanced},
-\texttt{high\_client\_ops}, and \texttt{high\_recovery\_ops}. The
-default is \texttt{balanced}~\cite{cephmclockref}.
+The default mClock profile in Ceph is \texttt{balanced}.
+Ceph also offers two other built-in profiles,
+\texttt{high\_client\_ops} and
+\texttt{high\_recovery\_ops}~\cite{cephmclockref}.
 
 \subsection{The Linux I/O schedulers}
 Since Linux 5.0 the block layer has the schedulers \texttt{none},
@@ -287,11 +287,12 @@ bandwidth of a cluster for weeks. They cap this work at
 a simulation with logs of hard disk drives. Zhu et al. combine priorities
 with rate limits for workloads that share storage. In their tests only
 the rate limits contained a workload of high priority that
-misbehaved~\cite{pmeister}. Wachs et al. state the goal that each
-workload on a shared storage server keeps a set fraction of the
-throughput that it has alone~\cite{argon}. None of these four studies
+misbehaved~\cite{pmeister}. Wachs et al. aim to give each workload
+on a shared server a set fraction of its throughput in isolation~\cite{argon}.
+None of these four studies
 uses Ceph. On our cluster we compare a limit on recovery with a profile that
-favors the client. We observe the client early in recovery.
+favors the client. We also track the client through whole backfills
+with one backfill per OSD.
 
 The closest report that we found is a bug report of Red
 Hat~\cite{rhbz2126559}. The cluster had 192 OSDs and ran Ceph 17.2.1.
@@ -404,7 +405,7 @@ OSD stack & BlueStore on dm-crypt on LVM on NVMe. Data, DB, and WAL on one devic
 Drives & Consumer NVMe, 2~TB each, three models, second-hand \\
 OSD memory target & 1~GiB \\
 OSD scheduler & mClock, profile \texttt{balanced} \\
-Recovery limits & \texttt{osd\_max\_backfills} 64, \texttt{osd\_recovery\_max\_active} 200, set in the configuration file of the OSDs. The defaults are 1 and 0 \\
+Recovery limits & \raggedright \texttt{osd\_max\_backfills} 64, \texttt{osd\_recovery\_max\_active} 200, set in the configuration file of the OSDs. The defaults are 1 and 0 \tabularnewline
 Kernel & Linux 7.0, scheduler \texttt{none}, queue size 1023 \\
 Replication network & 10~GbE, round trip 0.23~ms \\
 Client network & WireGuard overlay on the same links, round trip 0.9 to 1.1~ms \\
@@ -424,18 +425,17 @@ B, and C. Drive C reports 27\% wear and the others 1\%.
 hosts of OSDs B and C each run a virtual machine, and the host of OSD~C
 has little free memory.
 
-\emph{Recovery limits.} The configuration database of this cluster limits
-each OSD to one backfill at a time (\texttt{osd\_max\_backfills} 1). The
-running OSDs report 64. The reason is a second place of configuration. The
-deployment gives each OSD a configuration file, and this file sets 64
+\emph{Recovery limits.} In the configuration database we found
+a value of 1 for \texttt{osd\_max\_backfills}. The running OSDs
+report 64. The deployment gives each OSD a configuration file that sets 64
 concurrent backfills and 200 active recovery operations. A value in the
 file wins over a value in the database. These limits are far above the
 defaults of Ceph, so a backfill on this cluster is much more aggressive
 than on a default installation. All runs used these limits if we do not
 state other values. The operator set these values some time before the
 study to make recovery fast. Section~\ref{sec:controls} has runs with
-one backfill per OSD. Before the last stage we removed the two values from the
-file and restarted each OSD.
+one backfill per OSD. Before stage~R we removed the two values from
+the file and restarted each OSD.
 
 \emph{Encryption.} Each OSD runs on a dm-crypt device. The kernel scheduler
 acts on the NVMe device below dm-crypt. We have no OSD with no encryption
@@ -480,7 +480,10 @@ The generator is closed. When 32 requests are open,
 it sends the next request only after one of them completes. A slow
 volume thus lowers the rate at which requests arrive~\cite{openclosed}. We
 add the read and write rates and divide by the target
-rate. The tables call this share ``done''. In the 11 mClock runs of
+rate. The tables call this share ``done''. After a slow period fio
+sends requests faster to catch up. The value of ``done'' depends on
+where the slow period and the faster requests fall in the measurement
+window (Section~\ref{sec:controls}). In the 11 mClock runs of
 Table~\ref{tab:knobs}, fio reported a depth of 32 for 99.8 to 100\%
 of the requests. The latency that we report is the time from the send of a
 request to its completion.
@@ -517,14 +520,14 @@ Stage~H uses the backfill method above. It compares the kernel schedulers
 \texttt{none} and \texttt{kyber}, each with and with no backfill, two times.
 The measurement is 180~s, and the backfill covers about 120~s of it.
 
-Stage~I starts the load generator 10~s after the backfill starts. The
-generator runs for 15~s with no measurement and then measures for 120~s.
-In the 11 runs of Table~\ref{tab:knobs} the backfill takes 171 to
-196~s. The measurement lies inside the backfill and covers 61 to 70\%
-of it. The later backfill tests use the same 120~s. We cover 30 to
-33\% in stage~O and 23 to 26\% in part~A of stage~R. With the recovery
-class limit in part~B we cover only 7\%. The backfill times include
-a period with no test client.
+In stage~I we start fio 10~s after backfill starts. We allow 15~s
+for warm-up and then measure for 120~s. We use this window in the
+backfill tests through stage~T. With 64 backfills per OSD, we cover
+120~s of the 171 to 196~s in Table~\ref{tab:knobs}, or 61 to 70\%.
+We cover 30 to 33\% in stage~O and 23 to 26\% in part~A of stage~R.
+With the recovery class limit in part~B we cover only 7\%.
+These backfill times include a period without the test load.
+In stage~U we measure the whole backfill with one backfill per OSD.
 
 Stage~I compares three configurations of mClock. S has the capacity values
 that Ceph stored. C has
@@ -575,9 +578,8 @@ an OSD memory target of 4~GiB. Both stages ran
 between 03:00 and 05:00. Stage~P is one run of the baseline at noon after
 that night.
 
-Stage~R is the last stage we report. We removed the raised recovery limits from the
-configuration file and restarted each OSD. Each OSD then reports one
-backfill and one active recovery operation. These are the values of the
+In stage~R each OSD reports one backfill and one active recovery
+operation after the restart. These are the values of the
 configuration database of this cluster. The second value is not the
 default of Ceph, which is 0, and the override option is off. Stages O
 and~R therefore do not have the same configuration. Stage~R has four parts. Part~A
@@ -587,6 +589,25 @@ recovery class. Part~C removes the profile and the limit, and repeats one
 baseline and two backfills. Then we restart each OSD, and part~D is one
 more backfill. The script reads the restart count of each OSD before and
 after each run.
+
+In stage~S we repeat the removal test of stage~R. We run one
+backfill without a limit, one with the limit of 0.1, and one after
+we remove it. We then restart each OSD and run three more backfills.
+We use \texttt{dump\_op\_pq\_state} to record the scheduler queues
+of each OSD before each run and 70~s into the load.
+In stages S and T each OSD also reports 1 for
+\texttt{osd\_recovery\_max\_single\_start}.
+
+In stage~T we run the baseline and three more backfills by day.
+We keep one backfill per OSD and no recovery class limit.
+We do not restart the OSDs between stages S and T.
+
+In stage~U we keep one backfill per OSD and run the base load
+throughout the repair. We start fio 30~s before backfill and stop
+it 30~s after all PGs are clean. Each second fio records the request
+rate and the largest latency. We run two backfills without a recovery
+class limit and two with a limit of 0.1. After U-4 we remove the
+\texttt{custom} profile and restart each OSD.
 
 \section{Results}
 \subsection{Noise between identical runs}\label{sec:noise}
@@ -1025,59 +1046,70 @@ error. We did not measure device completions during the retries.
 We do not know why submission failed or whether the other aborts
 followed the same sequence.
 
-In stage~R we checked restart counts before and after each run.
-We found no restart or new crash record during the 11 backfills.
-The cluster reported slow BlueStore operations on OSD~B after this
-stage. We observed starvation in runs with no abort. We cannot rule
+On 11 and 12 December we measured 24 backfills with one backfill
+per OSD. We counted 11 in stage~R, six in S, three in T, and four
+in U. We excluded the pool size increases before planned restarts.
+No OSD aborted or restarted during these 24 backfills.
+The cluster reported slow BlueStore operations on OSD~B after
+stage~R. We observed starvation in runs with no abort. We cannot rule
 out a common cause of starvation and aborts.
 
 \subsection{Control experiments}\label{sec:controls}
-\emph{One backfill per OSD.} Table~\ref{tab:limits} separates stages O
-and R. In stage~O we set the limits on running OSDs at night.
+\emph{One backfill per OSD.} Table~\ref{tab:limits} separates
+the three night runs of stage~O from stages R to T.
+In stage~O we changed the limits on running OSDs.
 We set \texttt{osd\_max\_backfills} to 1 and
 \texttt{osd\_recovery\_max\_active} to 0 with the override option on.
 The client reached 71\%, 66\%, and 23\% of its target.
 
-We started stage~R in the evening after a restart of each OSD.
-The OSDs took both values from the configuration database.
-They reported 1 for each setting with the override option off.
-In part~A the client reached 99\%, 84\%, 76\%, 68\%, and 91\% of its
-target. All five runs fell short. The read p99 ranged from 20 to 146~ms during backfill.
-It was 5~ms with no backfill. We cannot separate the settings from
-the time of day or the restart.
+In stages R to T each OSD reported 1 for both settings with the
+override option off. The ``day'' group in the run summary covers 13
+runs without a recovery class limit. We include R-A1 to
+R-A5, R-D1, S-A1, S-D1 to S-D3, and T-1 to T-3. Stage~R ran from
+evening into the night. We ran stages S and T in the afternoon.
+We cannot separate the settings from the time of day or the restarts.
 
-\emph{A limit on the recovery class.} In part~B we set the profile
+In these 13 runs the client reached 68 to 100\% of its target
+over 120~s. Only T-2 reached the target. The read p99 ranged from
+19 to 146~ms and the backfills took 457 to 584~s.
+
+\emph{A limit on the recovery class.} In part~B of stage~R we set the profile
 to \texttt{custom} and limited background recovery to 0.1 of the OSD
 capacity. The client reached its target in all three runs, with a read
 p99 of 12 to 13~ms. We measured the client for 120~s early in each
 backfill, about 7\% of its duration. The backfills took 1619 to 1735~s.
-The mean was 3.5 times the mean of part~A. The client ran for only
-part of each backfill, so this ratio describes our test schedule.
+The mean was 3.5 times the mean of the five runs in part~A.
+These times include a period without the test load.
+In S-B1 the client also reached its target, with a read p99 of
+14~ms. The backfill took 1620~s.
 In part~N2 we used the same class limit with 64 backfills per OSD.
 The client reached 80\% and 75\% of its target.
 
 \begin{table}[t]
 \centering\small
-\caption{Base load during the rebuild of the third copy. We give the
-backfill limit per OSD and any limit on the recovery class.
-Time runs until all PGs are clean. Done is the share of the target rate
-in the early 120~s measurement. Read p99 is in ms. The first row uses
-Table~\ref{tab:knobs}. The last four rows are stage~R in order.}\label{tab:limits}
-\footnotesize\setlength{\tabcolsep}{2.5pt}
-\begin{tabular}{@{}lrrr@{}}
+\caption{Base load during the rebuild of the third copy. Parentheses
+give run counts. Time runs until all PGs are clean. Done gives the
+share of the target rate over 120~s. Read p99 is in ms. The 13 runs
+in stages R to T include the runs after restart. ``Removed'' means we
+deleted the limit from the configuration database.}\label{tab:limits}
+\footnotesize\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}llrrr@{}}
 \toprule
-Limit & Time (s) & Done & Read p99 \\
+Runs & Class limit & Time (s) & Done & Read p99 \\
 \midrule
-64 (I, L1), 11 runs & 171 to 196 & 7 to 10\% & 1300 to 1854 \\
-64 (N2), limit 0.1, 2 runs & 523, 545 & 80\%, 75\% & 156, 171 \\
-1 (O), 3 runs & 368 to 407 & 23 to 71\% & 135 to 535 \\
+\multicolumn{5}{@{}l}{64 backfills per OSD} \\
+I, L1 (11) & None & 171 to 196 & 7 to 10\% & 1300 to 1854 \\
+N2 (2) & 0.1 & 523, 545 & 80\%, 75\% & 156, 171 \\
 \midrule
-1 (R-A), 5 runs & 457 to 531 & 68 to 99\% & 20 to 146 \\
-1 (R-B), limit 0.1, 3 runs & 1619 to 1735 & 100\% & 12 to 13 \\
-1 (R-C), removed, 2 runs & 1588, 1776 & 100\% & 12, 12 \\
-1 (R-D), restart, 1 run & 572 & 82\% & 99 \\
+\multicolumn{5}{@{}l}{One backfill per OSD} \\
+O (3) & None & 368 to 407 & 23 to 71\% & 135 to 535 \\
+R to T (13) & None & 457 to 584 & 68 to 100\% & 19 to 146 \\
+R-B (3) & 0.1 & 1619 to 1735 & 100\% & 12 to 13 \\
+S-B1 & 0.1 & 1620 & 100\% & 14 \\
+R-C (2) & Removed & 1588, 1776 & 100\% & 12, 12 \\
+S-C1 & Removed & 1599 & 100\% & 13 \\
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \end{table}
 
 \begin{figure*}[t]
@@ -1089,14 +1121,15 @@ Limit & Time (s) & Done & Read p99 \\
 \makebox[0.38\linewidth]{Share of target rate (\%)}\hfill
 \makebox[0.41\linewidth]{Time until all PGs are clean (s)}
 \end{minipage}
-\caption{Runs of Table~\ref{tab:limits}. Each point marks one run.
+\caption{Runs of Table~\ref{tab:limits} except stages S and T.
+Each point marks one run.
 For 64 backfills with no class limit, the line on the right spans the
 times of the 11 runs. The rows below the dotted line cover
 stage~R.}\label{fig:limits}
 \end{figure*}
 
-\emph{Backfill after removal of the limit.} In part~C we removed the
-custom profile and the limit from the configuration database. Each OSD
+\emph{A limit that stays after removal.} In part~C of stage~R we removed
+the \texttt{custom} profile and the limit from the configuration database. Each OSD
 then reported \texttt{balanced} and a recovery class limit of zero.
 Yet the two backfills still took 1588 and 1776~s. The client reached
 its target in both early windows, as in part~B
@@ -1107,9 +1140,106 @@ took 572~s, longer than every run of part~A (457 to 531~s).
 The client reached 82\% of its target, within the range of part~A.
 On OSD~B, \texttt{slow\_aio\_wait\_count} rose from 0 to 8 and
 \texttt{slow\_committed\_kv\_count} rose from 0 to 36 during part~D.
-We ran the parts in a fixed order and did not inspect the scheduler
-queues in part~C. We do not know why backfill stayed slow after removal.
-A further stage with dumps of the scheduler queues is in progress.
+
+We saw the same pattern in stage~S. After removal, S-C1 took
+1599~s and the client reached 100\% of its target. After we restarted
+each OSD, the three backfills took 500 to 521~s. The client reached
+77 to 83\% of its target.
+
+We inspected the scheduler queues in stage~S. Each OSD has eight
+queue shards. Each shard records the tags of the last request
+for each class it tracks. Class~0 covers background recovery.
+A positive limit tag means that the scheduler applied a limit to
+that request. Zero means that it applied none.
+
+In S-A1 all eight shards on each OSD showed a zero limit tag for
+class~0. With the limit of 0.1 in S-B1, two shards on each OSD
+showed positive tags. Other shards still held older records.
+In S-C1 we read the queues 70~s into the load. We found class~0
+records in two shards on OSD~A, four on B, and three on C.
+Every one of these records showed a positive limit tag. At the
+same time each OSD reported 0 for the recovery class limit option
+\path{osd_mclock_scheduler_background_recovery_lim}.
+After the restart, all eight shards on each OSD showed zero limit
+tags for class~0 in S-D1. In S-D3 every class~0 record again
+showed a zero limit tag.
+
+On this cluster with Ceph 20.2.4, we removed the mClock profile
+\texttt{custom} and the recovery class limit from the configuration
+database. The scheduler of each running OSD kept the limit.
+Restarting each OSD cleared it. We saw this in two sequences that
+we started on different days. We checked the queues only in the
+second sequence. We did not test other orders of the steps, other
+ways to remove the limit, or a \texttt{custom} profile without a limit.
+We found no report of this behavior and plan to report it.
+
+\emph{Client service over a whole backfill.} In stage~U we measured
+four whole backfills with one backfill per OSD
+(Table~\ref{tab:time}). The mean rate met the target in all four
+runs. Figure~\ref{fig:time} shows how fio caught up after a slow
+period. It sent requests faster until it reached its target on
+average. In U-1 the rate fell below half the target for 101~s
+and exceeded 105\% of the target for 116~s.
+
+A mean over a long window hides these slow periods. This limits
+what we learn from ``done'' in the other tables. Its value over
+120~s depends on where the slow periods fall. A window can include
+a slow period and end before fio catches up.
+
+\begin{table}[t]
+\centering\footnotesize
+\caption{Stage~U with one backfill per OSD. A stretch counts
+consecutive seconds below half the target. The last three rows cover
+the whole fio run, including 30~s before and after backfill.}\label{tab:time}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Measure & U-1 & U-2 & U-3 & U-4 \\
+\midrule
+Recovery class limit & None & None & 0.1 & 0.1 \\
+Backfill time (s) & 708 & 554 & 1868 & 2076 \\
+Mean rate as share of target & 100\% & 101\% & 100\% & 101\% \\
+\midrule
+Seconds below half the target & 101 & 58 & 36 & 41 \\
+Share of backfill below half & 14.3\% & 10.5\% & 1.9\% & 2.0\% \\
+Longest stretch below half (s) & 28 & 33 & 9 & 10 \\
+Seconds below 5\% of target & 10 & 7 & 4 & 21 \\
+Seconds above 105\% of target & 116 & 86 & 70 & 89 \\
+\midrule
+\multicolumn{5}{@{}l}{Largest read latency in each second of backfill (ms)} \\
+Median & 29 & 30 & 20 & 19 \\
+90th percentile & 316 & 267 & 38 & 31 \\
+Maximum & 2717 & 2134 & 2206 & 3376 \\
+\midrule
+\multicolumn{5}{@{}l}{Whole fio run} \\
+Read p99 (ms) & 22 & 21 & 13 & 13 \\
+Write p99 (ms) & 211 & 150 & 42 & 38 \\
+Time with 32 open requests & 49\% & 49\% & 32\% & 29\% \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.9\textwidth]{fig-time.pdf}
+\caption{Client requests per second without a recovery class limit
+(U-1) and with a limit of 0.1 (U-3). The shading marks the backfill.
+The horizontal line marks the target of 2000 requests per second.
+Both panels use the same time scale.}\label{fig:time}
+\end{figure*}
+
+Without a recovery class limit, the rate fell below half the target
+for 10 to 14\% of the backfill. The longest stretches lasted 28~s
+in U-1 and 33~s in U-2. With the limit of 0.1 the share fell to
+about 2\%. The longest stretches lasted 9~s in U-3 and 10~s in U-4.
+The limit reduced the number of slow seconds but did not remove
+them. In U-4 the rate fell below 5\% of the target for 21~s.
+
+With the load throughout the backfill, the two runs without a class
+limit took 554 and 708~s. The runs with the limit took 1868 and
+2076~s. The mean backfill time with the limit was 3.1 times the
+mean without it. The earlier times in Table~\ref{tab:limits}
+include a period without the test load.
 
 \emph{WPQ.} In stage~W the read p99 with no backfill was 4.2 and
 6.1~ms. With backfill, the client reached 6 to 7\% of its target.
@@ -1146,8 +1276,9 @@ Starvation occurred without the virtual machines and without the low
 memory target. These runs do not tell us how much either factor
 contributed in the daytime runs.
 
-\emph{What the controls leave open.} The client reached more of its
-target early in backfill under lower recovery limits. In the 11 mClock
+\emph{What the controls leave open.} We measured whole backfills
+only with one backfill per OSD. With 64 backfills per OSD we measured
+120~s of the 171 to 196~s in Table~\ref{tab:knobs}. In these 11 mClock
 runs with raised limits, BlueStore waited much longer for the drive
 on OSD~B than on A or C. OSD~B also received the most bytes in large writes
 in stage~H. The slow phases of stage~M came from a separate write test.
@@ -1167,17 +1298,19 @@ OSDs failed because the client began its measurement too late.
 \item We use one closed load generator with at most 32 open requests.
 At that limit it waits for a completion before it sends another request.
 Our latency leaves out any wait before the send.
-\item We measure the client for 120~s near the start of backfill after
-the warm-up. In part~B of stage~R this covers only 7\% of the backfill.
-We lack a measure of client service over the rest of the repair.
-We also lack a repair time under continuous client load.
+After a slow period fio sends requests faster to catch up.
+The mean rate can hide long stretches below half the target.
+\item In stage~U we measured the client throughout four backfills
+with one backfill per OSD. With 64 backfills per OSD we measured
+only 120~s of the 171 to 196~s in Table~\ref{tab:knobs}.
+The value of ``done'' depends on where the slow periods fall
+in the window.
 \item Stages A and B and the baselines of stage~R use two copies.
 The main backfill runs go from two copies to three. Stages H and W
 have baselines with three copies. The cluster also serves other work.
 The baseline at night differed from the daytime baseline.
-\item Most runs use raised recovery limits. Stages O and R both allow
-one backfill per OSD, but the active recovery setting and the override
-option differ.
+\item Stage~O and stages R to U all allow one backfill per OSD.
+Stage~O differs in the active recovery setting and the override option.
 \item Each abort fell in a backfill of the test pool or in the setup
 of one. An abort is a possible outcome of raising the limits.
 Tables~\ref{tab:knobs} and~\ref{tab:where} describe runs without an
@@ -1187,41 +1320,48 @@ at risk for an estimate of abort rates.
 \item All OSDs use dm-crypt. Stage~D tests encryption at the client
 only. We cannot separate the time in the drive from the time in
 the layers above it.
+\item We tested removal of the recovery class limit in two sequences
+with the same order of steps. We recorded the scheduler queues only
+in the second sequence.
 \item We report ranges and medians. The comparisons have few runs,
-and we did not test for equivalence. In stage~R we have two backfills
-after removal of the limit and one after the restart.
+and we did not test for equivalence.
 \end{itemize}
 
 \section{Conclusion}
-On this cluster we saw severe client starvation with raised recovery
-limits. In 11 mClock runs without an abort, the client reached 7 to
-10\% of its target rate with the base load. Across the four loads in
-Table~\ref{tab:loads}, the share ranged from 7 to 31\%.
+On this cluster we saw severe client starvation with 64 backfills
+per OSD. In 11 mClock runs without an abort the client reached
+7 to 10\% of its target with the base load. Backfill took 171 to
+196~s and we measured the client for 120~s. In all 11 runs OSD~B
+had the longest mean wait for the drive in BlueStore.
+We did not establish the cause of starvation.
 
-Lower limits coincided with better client service in the first two
-minutes we measured. With one backfill per OSD the client reached
-23 to 71\% in stage~O and 68 to 99\% in part~A of stage~R.
-With a recovery class limit of 0.1 in part~B it reached the target
-in all three runs. The mean backfill time was 3.5 times that of
-part~A. We measured client service for only 7\% of each backfill in
-part~B. The two backfills after removal of the limit also took longer
-than any in part~A. We do not know why.
+With one backfill per OSD and no recovery class limit, we measured
+13 runs for 120~s each. The client reached 68 to 100\% of its target.
+In stage~O it reached 23 to 71\% under different recovery settings
+at night. No OSD aborted in 24 measured backfills in stages R to U.
 
-In the 11 mClock runs with raised limits, BlueStore waited 39.0 to
-68.1~ms on average for the drive of OSD~B. The means on OSDs A and C ranged from 4.4 to
-8.3~ms. In the histories from parts L1 and L2, only writes waited
-for another OSD to commit a copy. Most slow reads waited before the PG. We
-did not establish the cause
-of the starvation.
+In stage~U we measured four whole backfills with one backfill per
+OSD. The mean rate met the target in all four because fio caught
+up after slow periods. Without a recovery class limit the client
+spent 10 to 14\% of the backfill below half its target.
+With a limit of 0.1 it spent about 2\% below half its target.
+The longest stretches lasted 28 and 33~s without the limit and
+9 and 10~s with it. The mean backfill time rose by a factor of 3.1.
 
-We suggest six checks for an operator. First, read the recovery limits
-from each running OSD and compare them with the file and the database.
-Second, repeat the capacity benchmark and compare the results with
-the stored value. Third, measure sustained write speed on each OSD.
+We tested removal twice on this cluster with Ceph 20.2.4.
+We removed the \texttt{custom} profile and the recovery class limit
+from the configuration database. The schedulers kept the limit
+until we restarted the OSDs.
+
+We suggest six checks for operators. First, compare the recovery
+limits on each running OSD with the configuration file and database.
+Second, rerun the capacity benchmark and compare the result with the
+stored value. Third, measure sustained write speed on each OSD.
 Fourth, measure client rate and latency throughout a test backfill.
 Fifth, check crash records and restart counts even if the cluster
-looks healthy again. Sixth, time a test backfill after a change to the
-mClock profile or a recovery limit.
+looks healthy. Sixth, after removing a recovery class limit, time a
+test backfill or read the scheduler state. The option value alone
+does not show that state.
 
 \section*{Data and code}
 We provide the source, scripts, and measurements at
@@ -1232,6 +1372,9 @@ archives. The archives contain fio output and the OSD counters
 where available. We removed network addresses and client identifiers
 and replaced host names. For slow requests we kept the pool number,
 kind, start time, duration, and events.
+
+For Figure~\ref{fig:time} we use \texttt{scripts/fig-time.py} and
+the rates in \path{results/stage-u/rate-per-second.csv}.
 
 For Table~\ref{tab:where} we run \texttt{scripts/where.py} on the
 directory of extracted files from \texttt{stage-l12.tar.gz}.
@@ -1246,7 +1389,7 @@ measurements, and to draft this text. The author designed the study and
 is responsible for the claims.
 
 \sloppy
-\begin{thebibliography}{99}\small
+\begin{thebibliography}{99}\small\raggedright
 \bibitem{mclock} A. Gulati, A. Merchant, and P. J. Varman. mClock: Handling
 throughput variability for hypervisor IO scheduling. In \emph{9th USENIX
 Symposium on Operating Systems Design and Implementation (OSDI 10)}, 2010.

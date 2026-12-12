@@ -1,0 +1,32 @@
+Stage U, 12 December 2026 (17:03 to 18:54). Client service for a whole backfill.
+
+fio starts first with the base load (target 1400 reads/s and 600 writes/s of 4 KiB, at most 32 open requests).
+The backfill of the third copy of the test pool starts 30 s later. fio runs until 30 s after all PGs are clean.
+fio writes the rate and the largest latency of each second (results/stage-u/rate-per-second.csv).
+Each OSD reports osd_max_backfills 1 and osd_recovery_max_active 1. Restart count of each OSD: 0 in all runs.
+
+                              U-1      U-2      U-3        U-4
+recovery class limit          none     none     0.1        0.1
+backfill time (s)             708      554      1868       2076
+mean rate, % of target        100      101      100        101
+seconds below half the target 101      58       36         41
+  as a share of the backfill  14.3%    10.5%    1.9%       2.0%
+seconds below 5% of target    10       7        4          21
+longest stretch below half    28 s     33 s     9 s        10 s
+seconds above 105% of target  116      86       70         89
+largest read latency of a second: median / 90th percentile / maximum (ms)
+                              29/316/2717  30/267/2134  20/38/2206  19/31/3376
+whole fio run: read p99 (ms)  22       21       13         13
+whole fio run: write p99 (ms) 211      150      42         38
+share of time with 32 open    49%      49%      32%        29%
+
+What this changes:
+- The mean rate over a whole backfill equals the target in all four runs. fio sends requests faster after a slow
+  period until it is back at its target (seconds above 105% of target). So the mean over a long window hides
+  the slow periods. The earlier value "done" over 120 s depends on where the slow periods fall in that window.
+- Without the recovery class limit the client is below half of its target in 10 to 14% of the seconds, in
+  stretches of up to 28 and 33 s. With the limit it is 2% of the seconds, in stretches of up to 10 s.
+- The limit does not remove the slow seconds. U-4 has 21 seconds below 5% of the target.
+- With the load for the whole time the backfill takes 554 and 708 s with no limit and 1868 and 2076 s with the
+  limit (3.1 times the mean). The earlier times (457 to 584 s, 1588 to 1776 s) contain a period with no load.
+After U-4 the script removed the profile and restarted each OSD.

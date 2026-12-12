@@ -22,6 +22,9 @@ One archive for each stage. Each archive has the output files of that stage with
 | `stage-l3.tar.gz` | L3: OSD memory target 4 GiB |
 | `stage-p.tar.gz` | P: one baseline run after the night |
 | `stage-r.tar.gz` | R: default recovery limits, a limit on the recovery class, and its removal |
+| `stage-s.tar.gz` | S: repeat of the removal test with scheduler queue dumps and three runs after restart |
+| `stage-t.tar.gz` | T: three daytime runs with one backfill per OSD and no recovery class limit |
+| `stage-u.tar.gz` | U: client service throughout four backfills, two without a recovery class limit and two with a limit of 0.1 |
 
 Kinds of file:
 
@@ -32,6 +35,9 @@ Kinds of file:
 - `*-pgstat.txt`: `ceph pg stat` during the run.
 - `*-blkstat-*.txt`: `/sys/block/<device>/stat` of each OSD drive.
 - `*-effective.txt`: the scheduler and recovery values that each running OSD reported before the run.
+- `*-pq-*.json`: `ceph tell osd.N dump_op_pq_state` before the run or during the load.
+- `*-fio-logs.tar.gz`: one value each second from fio. The same values are in the [rates for each second](../stage-u/rate-per-second.csv).
+- `*-backfill-epoch.txt`: start and end of the backfill.
 - `log`: the times of each step of the stage.
 
 `scripts/publish-raw.py` made these archives. It replaced host names and the names of virtual

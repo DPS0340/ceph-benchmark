@@ -6,7 +6,7 @@ The question: a Ceph cluster repairs lost copies with a backfill, and the backfi
 
 The study started with a narrower question about the queues below the mClock scheduler of Ceph (BlueStore, encryption, the I/O scheduler of the Linux kernel, the drive). The kernel scheduler made no difference. The larger result is the loss of client service during backfill.
 
-Status: all stages (A to P, and R) are measured and are in the draft `paper/backfill-starvation-draft.pdf`. The draft is not peer reviewed. Summaries are in `results/`, and the raw files with host names removed are in `results/raw/`. The cause of the starvation is open.
+Status: all stages (A to P, and R to U) are measured and are in the draft `paper/backfill-starvation-draft.pdf`. The draft is not peer reviewed. Summaries are in `results/`, and the raw files with host names removed are in `results/raw/`. The cause of the starvation is open.
 
 Main results so far, for a load of 2000 requests per second during the backfill of one copy of a 150 GiB pool:
 
