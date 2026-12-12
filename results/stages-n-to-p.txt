@@ -69,3 +69,9 @@ L3: OSD memory target 4 GiB, virtual machines stopped. Measured 04:00 to 04:45.
 
 P: one baseline run at 12:00 on 2026-12-11, pool size 2, 90 s.
   P-1-base-size2               done 100% | read  1400/s p50   1.47 p99     5.7 p99.9      16 | write   600/s p50   3.26 p99    10.4
+
+Correction, 12 December: part N1 (pools on one pair of OSDs) is not a valid control. The measurement of fio began
+at or after the end of the backfill in all six runs (N1-1: fio 00:35:40 to 00:37:40, all PGs clean at 00:35:43.
+N1-6: clean at 01:17:10, fio from 01:17:23). During the backfill from one copy to two the PGs were peered and not
+active, so the client was blocked. The times of 240 to 280 s are upper bounds. A review of the draft found this.
+

@@ -84,6 +84,20 @@ The same count with the two runs with an abort of osd.1 left out (L-1-4, L-2-11)
 scripts/where.py is a second version of the count. For all 12 runs it gives 2165 for "wait before the PG" and
 122 for "other", where the first version gave 2276 and 7. The other rows agree within 3 requests.
 
+Correction, 12 December: the two counts above contain client requests of other pools (1212 of 5450). With the
+test pool only (pool id 23), ten runs with no abort, scripts/where.py gives 4238 requests, 1190 reads and 3048 writes:
+  commit on another OSD         2070  48.8%  reads    0  writes 2070  by primary A/B/C 809/24/1237
+  wait before the PG            1633  38.5%  reads 1027  writes  606  by primary A/B/C 13/707/913
+  wait for the PG to peer        241   5.7%  reads  124  writes  117  by primary A/B/C 137/0/104
+  commit on the own drive        141   3.3%  reads    0  writes  141  by primary A/B/C 0/115/26
+  wait for a degraded object      97   2.3%  reads    0  writes   97  by primary A/B/C 44/6/47
+  other                           56   1.3%  reads   39  writes   17  by primary A/B/C 4/27/25
+
+Mean of the BlueStore counter state_aio_wait_lat during the measurement, ms, osd.0 / osd.1 / osd.2:
+  raised limits, 11 runs with no abort: 4.4 to 8.3 / 39.0 to 68.1 / 4.9 to 6.4
+  stage R: A0 base 0.1/0.1/0.2. A1 to A5: 0.3/0.3/1.4, 0.3/2.7/1.4, 0.0/4.0/1.2, 0.4/3.8/1.3, 0.4/2.6/1.3.
+           B1 to B3: 0.1/0.2/0.8, 0.1/0.3/0.9, 0.1/0.8/0.6. C1 0.1/0.2/0.8. D1 0.0/5.6/0.8.
+
 M: sustained write. 16 runs of "ceph tell osd.N bench 2998927360 4194304" back to back. MB/s of each run:
   osd.0: 1831 1833 1849 1817 1828 1839 1835 1841 1857 1858 1856 1848 1845 1805 1727 1860
   osd.1: 2436 2421 2412 2463 2205 553 262 2380 2451 2428 2498 2444 2364 146 167 2458
