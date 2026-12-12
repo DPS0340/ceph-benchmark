@@ -1224,6 +1224,11 @@ After OSD restart & 0 & 0 \\
 Limit of 0.1 & 2666 & 2687 \\
 Both removed & 0 & 2686 \\
 After OSD restart & 0 & 0 \\
+\midrule
+\multicolumn{3}{@{}l}{Test VM, Ceph 21.2.0, degraded objects} \\
+Limit of 0.1 & 2890 & 2885 \\
+Both removed & 0 & 0 \\
+After OSD restart & 0 & 0 \\
 \bottomrule
 \end{tabular*}
 \end{table}
@@ -1247,9 +1252,10 @@ the second count. When we removed the profile first, we counted
 2692 degraded objects on Ceph 20.2.4 and 2686 on Ceph 20.2.5.
 After we restarted the OSDs, the second count was zero in every test.
 
-In the test VM we set \texttt{debug\_mclock} to 10. When we removed
-the profile first, both versions logged ``Setting balanced profile'' and
-then ``\texttt{handle\_conf\_change} Removing Key'' for
+In the test VM we set \texttt{debug\_mclock} to 10. On Ceph 20.2.4
+and 20.2.5, the OSD logged ``Setting balanced profile'' when we
+removed the profile first. When we removed the limit, it logged
+``\texttt{handle\_conf\_change} Removing Key'' for
 \path{osd_mclock_scheduler_background_recovery_lim}.
 
 The log matches the two steps in the Ceph 20.2.4 code.
@@ -1272,7 +1278,19 @@ In September 2025 Ceph merged pull request 64978 into the
 development branch~\cite{cephpr64978}. The new handler reloads the
 values when any key it tracks changes. Ceph 21.2.0 has the new
 handler. Ceph 20.2.5 still has the old one. The VM test gave the
-same result on Ceph 20.2.5 as on 20.2.4. We did not test Ceph 21.2.0.
+same result on Ceph 20.2.5 as on 20.2.4.
+
+We upgraded the VM from Ceph 20.2.5 to 21.2.0 with
+\texttt{ceph orch upgrade} and ran the same script.
+The Ceph 21.2.0 image identifies itself as ``umbrella (dev)'',
+a development release. In both removal orders, mClock cleared the
+limit without an OSD restart. After 20~s all objects had a third
+copy in both tests. This result agrees with the rewrite in pull
+request 64978.
+
+When we removed the limit after the profile, the OSD again logged
+\texttt{set\_from\_config} and ``Setting balanced profile'' under
+\texttt{mclock\_common}. The scheduler reloaded its values at this step.
 
 \emph{Client service over a whole backfill.} In stage~U we measured
 four whole backfills with one backfill per OSD
