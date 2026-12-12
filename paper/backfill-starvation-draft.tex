@@ -348,13 +348,22 @@ file system backend to BlueStore~\cite{bluestore}. They state that
 compaction in RocksDB and write amplification limit the performance of
 OSDs on NVMe drives.
 
-\todo{We read the nine sources in the list on 10 December 2026. Gaps: the
+\textbf{Papers that cite mClock.} On 12 December 2026 we took the list of
+the 270 papers that cite the mClock paper from the Semantic Scholar index
+and searched the titles, and the 79 abstracts that the index holds, for
+Ceph, backfill, recovery, rebuild, and repair. No title has one of the last four words. Four
+papers name Ceph, and all four treat the service between clients. Zhao et
+al. state that the dmClock scheduling of Ceph does not separate users well
+under heavy load~\cite{mhqos}. Chum et al. keep urgent clients on their own
+drives~\cite{slaceph}. We read the abstracts of these two papers and not
+the full texts. We found no paper in this list that measures a client
+during backfill. For 191 of the 270 papers the index holds no abstract, so
+the search of these is a search of titles only.
+
+\todo{We read the nine first sources of the list on 10 December 2026. Gaps: the
 page numbers of the mClock paper, the second half of the article of Dean
 and Barroso, sections 5 to 9 of Aghayev et al., and the charts of the Ceph
-study. We read the further sources of this section on the same day. The
-search through the papers that cite the mClock paper is not complete,
-because the citation index refused automated requests. We must repeat it
-by hand before submission.}
+study.}
 
 \section{Method}\label{sec:method}
 \subsection{Cluster}
@@ -1210,6 +1219,14 @@ K. V. Rashmi, and G. R. Ganger. PACEMAKER: Avoiding HeART attacks in
 storage clusters with disk-adaptive redundancy. In \emph{14th USENIX
 Symposium on Operating Systems Design and Implementation (OSDI 20)}, pages
 369 to 385, 2020.
+\bibitem{mhqos} J.-Z. Zhao, H. Yang, G. Xu, J. Guo, Y. Feng, and Y.-Y. Fan.
+MHQoS: A multi-user hierarchical quality of service optimization for P2P
+storage. Peer-to-Peer Networking and Applications, 18, 2025. Abstract
+read. \url{https://doi.org/10.1007/s12083-025-02033-5}
+\bibitem{slaceph} S. Chum, H. Park, and J. Choi. Supporting SLA via
+adaptive mapping and heterogeneous storage devices in Ceph. Electronics,
+10(7):847, 2021. Abstract read.
+\url{https://doi.org/10.3390/electronics10070847}
 \bibitem{pmeister} T. Zhu, A. Tumanov, M. A. Kozuch, M. Harchol-Balter, and
 G. R. Ganger. PriorityMeister: Tail latency QoS for shared networked
 storage. In \emph{Proc. ACM Symposium on Cloud Computing (SoCC '14)}, 2014.
