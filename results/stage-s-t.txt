@@ -1,0 +1,37 @@
+Stages S and T, 12 December 2026. Method of stage R: base load of 1400 reads/s and 600 writes/s (target rate),
+measured for 120 s from 25 s after the start of the backfill of the third copy. Each OSD reports
+osd_max_backfills 1, osd_recovery_max_active 1, and from this day osd_recovery_max_single_start 1.
+done = achieved rate as a share of the target rate. Latency in ms. time = seconds until all PGs are clean.
+The restart count of each OSD was 0 before and after each run. No new crash record.
+
+Stage S (14:01 to 16:08). Does the effect of a removed recovery class limit stay in the OSD?
+run                      reads/s  done  read p50  read p99  read p99.9  writes/s  write p50  write p99  time
+(restart of each OSD)
+S-A1 default               1190    85%    2.4       137       359         510       15.1       392      584
+S-B1 custom, lim 0.1       1400   100%    2.3        14        27         600        9.6        35     1620
+(profile and limit removed from the configuration database, 14:57)
+S-C1 after removal         1400   100%    2.3        13        24         600        9.6        32     1599
+(restart of each OSD)
+S-D1 after restart         1166    83%    2.5       137       476         495       16.1       430      500
+S-D2 after restart         1074    77%    2.7       106       558         459       17.4       350      521
+S-D3 after restart         1147    82%    2.7       107       392         493       16.7       342      501
+
+Scheduler state (ceph tell osd.N dump_op_pq_state, before each run and 70 s into the load). Each OSD has 8
+queue shards. The dump shows the last tag of each class in each shard. Class 0 is background recovery.
+A limit tag of 0 means that no limit applied to the last request of the class.
+  S-A1 (no limit set since the restart): class 0 in 8 of 8 shards of each OSD, limit tag 0 in all.
+  S-B1 (limit 0.1): limit tag above 0 in 2 shards of each OSD. The other shards hold older records.
+  S-C1 (after removal), 70 s into the load: class 0 in 2, 4, and 3 shards of osd.0, osd.1, osd.2.
+        Each of these records has a limit tag above 0.
+  S-D1, S-D3 (after restart): limit tag 0 in each shard of each OSD.
+So the OSDs still gave limit tags to recovery requests after the limit left the configuration, and
+"ceph tell osd.N config get osd_mclock_scheduler_background_recovery_lim" returned 0 at the same time.
+
+Stage T, day (16:08 to 16:49). Three more runs with the same limits, no restart before.
+T-0 base                   1400   100%    1.8         5        21         600        3.5        10        -
+T-1 default                1179    84%    2.8       117       434         505       17.7       359      532
+T-2 default                1400   100%    2.9        19        43         600       13.7        43      511
+T-3 default                1157    83%    2.9        78       363         494       16.7       333      460
+
+All 13 day runs with 1 backfill and no recovery class limit (R-A1 to A5, R-D1, S-A1, S-D1 to D3, T-1 to T-3):
+done 68 to 100%, read p99 19 to 146 ms, time 457 to 584 s.
