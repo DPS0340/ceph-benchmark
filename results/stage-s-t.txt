@@ -35,3 +35,6 @@ T-3 default                1157    83%    2.9        78       363         494   
 
 All 13 day runs with 1 backfill and no recovery class limit (R-A1 to A5, R-D1, S-A1, S-D1 to D3, T-1 to T-3):
 done 68 to 100%, read p99 19 to 146 ms, time 457 to 584 s.
+
+Correction, 12 December 2026: the scheduler dumps above count prev_tag limit tags. dmclock keeps the last
+finite limit tag in prev_tag after a limit is removed, so these counts are not evidence. See stage-v.txt.

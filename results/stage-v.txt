@@ -1,0 +1,54 @@
+Stage V: does the order of removal decide whether the recovery class limit stays in a running OSD?
+Date: 12 December 2026. Ceph 20.2.4.
+
+Two tests.
+
+1. Live cluster (scripts/stage-v.sh), 21:57 to 22:06, no client load.
+   Each probe raises the test pool from size 2 to size 3 for 60 s, reads the scheduler state at 30 s and 60 s,
+   and returns the pool to size 2.
+   Count of queued recovery requests (class 0, field top_req) in the six dumps of each probe.
+   A queued request with a finite limit tag waits for its limit.
+
+   probe                                       queued class-0 requests (with a finite limit tag)
+   P0 no limit                                 0
+   P1 profile custom, limit 0.1                28 (28)
+   P2 removed: limit first, then profile       0
+   P3 profile custom, limit 0.1 again          42 (42)
+   P4 removed: profile first, then limit       35 (35)
+
+   After P4 the script set size 3 again before it restarted the OSDs. That backfill ran from about 22:07
+   to 22:34 (about 1600 s), the same time as with the limit. Stage S had 1599 s in the same state.
+
+2. Test VM (scripts/vm-order.sh): Ceph 20.2.4 with cephadm on one host, three OSDs on loop-backed LVM
+   volumes, no Rook. Pool "t" with about 2,750 objects of 4 MiB at size 2. Each probe sets size 3, waits
+   4 s, waits 20 s, and counts the degraded objects that remain. debug_mclock 10.
+
+   state                             limit removed first      profile removed first
+   limit 0.1 set                     2675 left, 7 queued      2679 left, 7 queued
+   both removed                      0 left, 0 queued         2692 left, 7 queued
+   after OSD restart                 0 left, 0 queued         0 left, 0 queued
+
+   OSD log (osd.0), profile removed first:
+     13:33:07.732 mClockScheduler: Setting balanced profile [...]
+     13:33:12.892 mClockScheduler: handle_conf_change Removing Key: osd_mclock_scheduler_background_recovery_lim for osd from Mon db
+   The "Removing Key" line is the branch for a profile that is not custom. That branch does not reload the
+   values of the scheduler. With the limit removed first, the profile is still custom when the limit
+   changes, so the scheduler reloads the values.
+
+Cause (src/osd/scheduler/mClockScheduler.cc at v20.2.4, handle_conf_change):
+- A change of osd_mclock_profile reloads all values. If the limit is still set in the configuration, the
+  scheduler reads 0.1 again.
+- A change of a QoS value reloads the values only when the profile is custom. Otherwise the OSD removes
+  the key from the monitor database and does not reload.
+So "profile first, then limit" leaves the limit in the scheduler until the OSD restarts.
+The development branch changed this in ceph/ceph pull request 64978 (MclockConfig::handle_conf_change
+reloads on any tracked key). Ceph 21.2.0 has the new code. 20.2.5 has the old handler. Not tested on 20.2.5
+or 21.2.0 yet.
+
+Correction (12 December 2026) to the scheduler evidence in stage-s-t.txt and in draft 7 of the paper:
+dmclock does not store an unlimited limit tag (minus infinity) in the prev_tag of a client record
+(assign_unpinned_tag in dmclock_server.h). The prev_tag therefore keeps the last finite limit tag after
+the limit is removed. A limit tag above 0 in prev_tag does not show that a new request was limited.
+The valid evidence is the limit tag of queued requests (top_req) and the recovery speed. The stage S
+conclusion still holds by the backfill times (1599 s after removal, 500 s after restart) and by the
+tests above, but the counts of prev_tag limit tags are not evidence.
