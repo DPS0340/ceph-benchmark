@@ -8,15 +8,19 @@ The study started with a narrower question about the queues below the mClock sch
 
 Status: all stages (A to P, and R to U) are measured and are in the draft `paper/backfill-starvation-draft.pdf`. The draft is not peer reviewed. Summaries are in `results/`, and the raw files with host names removed are in `results/raw/`. The cause of the starvation is open.
 
-Main results so far, for a load of 2000 requests per second during the backfill of one copy of a 150 GiB pool:
+Main results so far. The client is fio with a target rate of 2000 requests per second and at most 32 open requests. The backfill rebuilds one copy of a 150 GiB pool.
 
-| Recovery limits | Load that the client completed | Backfill time |
+| Recovery limits | Rate of the client in a window of 120 s, as a share of the target | Backfill time |
 |---|---|---|
-| 64 backfills for each OSD (the earlier configuration of this cluster) | 7 to 10% | 171 to 196 s |
-| 1 backfill (the default of Ceph) | 23 to 99% | 368 to 531 s |
-| 1 backfill and a limit of 0.1 on the recovery class of mClock | 100% | 1619 to 1735 s |
+| 64 backfills for each OSD (the earlier configuration of this cluster) | 7 to 10% (11 runs) | 171 to 196 s |
+| 1 backfill for each OSD | 68 to 100% (13 day runs) | 457 to 584 s |
+| 1 backfill and a limit of 0.1 on the recovery class of mClock | 100% (4 runs) | 1619 to 1735 s |
 
-After the removal of the recovery class limit, the backfill stayed slow until a restart of each OSD.
+With the client measured for a whole backfill (1 backfill for each OSD), the mean rate equals the target, because fio sends faster after a slow period. The client is below half of its target in 10 to 14% of the seconds with no recovery class limit and in 2% with the limit.
+
+After the removal of the recovery class limit from the configuration, the scheduler of each running OSD kept the limit until a restart.
+
+An independent review of draft 5 found errors in the metric, in one control experiment, and in one table. Drafts 6 and 7 correct them. The corrections are in the result files with the date.
 
 ## Contents
 
