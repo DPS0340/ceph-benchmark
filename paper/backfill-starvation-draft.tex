@@ -11,7 +11,8 @@ A Measurement on a Small Ceph Cluster with Consumer NVMe Drives}
 \small Department of Computer Engineering, Tech University of Korea\\
 \small Siheung, Republic of Korea\\
 \small \texttt{jiholee@tukorea.ac.kr}}
-\date{Draft 4, 12 December 2026. Not peer reviewed. All measured stages (A to P, and R) are in the text.}
+\date{Draft 5, 12 December 2026. Not peer reviewed. All measured stages (A to P, and R) are in the text.}
+\usepackage{graphicx}
 \begin{document}
 \maketitle
 
@@ -794,24 +795,27 @@ not test this.
 During the runs of stage~L with backfill each OSD kept its slowest
 operations. We took the client requests that needed more than 1~s and
 found the step in which each request spent the most time.
-Table~\ref{tab:where} shows the result for 6520 requests.
+Stage~L has 12 runs with backfill. OSD~B aborted in two of them, and we
+leave these two out. Table~\ref{tab:where} shows the result for the 5450
+requests of the other ten runs. With all 12 runs the shares are the same
+within two percentage points.
 
 \begin{table}[t]
 \centering\small
 \caption{Client requests slower than 1~s during backfill, by the step
 that took the most time. From the 300 slowest operations of each OSD in
-each of 12 runs.}\label{tab:where}
+each of ten runs with no abort.}\label{tab:where}
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}lrr@{}}
 \toprule
 Longest step & Requests & Share \\
 \midrule
-Commit on another OSD & 3508 & 54\% \\
-Wait in the OSD before the PG & 2276 & 35\% \\
-Wait for the PG to peer & 370 & 6\% \\
-Commit on the own drive & 229 & 4\% \\
-Wait for a degraded object & 115 & 2\% \\
-Other & 22 & 0\% \\
+Commit on another OSD & 2924 & 54\% \\
+Wait in the OSD before the PG & 1918 & 35\% \\
+Wait for the PG to peer & 241 & 4\% \\
+Commit on the own drive & 196 & 4\% \\
+Wait for a degraded object & 97 & 2\% \\
+Other & 74 & 1\% \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -819,8 +823,8 @@ Other & 22 & 0\% \\
 More than half of the slow requests waited for the commit of a copy on
 another OSD. The primary had done its own work in milliseconds. Requests
 with OSD~B as the primary are different. Almost none of them waited for
-another OSD (35 of 1290). They waited inside OSD~B: before the PG (1047)
-or for the commit on its own drive (194). The slowest requests took 9 to
+another OSD (30 of 1205). They waited inside OSD~B: before the PG (956)
+or for the commit on its own drive (170). The slowest requests took 9 to
 10~s. Both patterns point to OSD~B as the place of the delay. This is an
 inference. The record of an operation does not name the OSD whose commit
 was late.
@@ -952,6 +956,19 @@ Limit & Time (s) & Done & Read p99 \\
 \end{tabular}
 \end{table}
 
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.9\textwidth]{fig-limits.pdf}
+\caption{Each run of Table~\ref{tab:limits}. Left: the share of the
+offered load that the client completed. Right: the time of the backfill.
+One point is one run. For 64 backfills the right side shows the range of
+the 11 runs. The rows below the dotted line are stage~R.}\label{fig:limits}
+\end{figure*}
+
+Figure~\ref{fig:limits} shows each run. The client keeps more of its load
+when the backfill takes longer, and the runs with the recovery class limit
+are the only ones in which each run reached the full load.
+
 \emph{A limit that stays after its removal.} Part~C of stage~R ran after
 we removed the profile \texttt{custom} and the limit from the
 configuration database. Each OSD then reported the profile
@@ -1038,7 +1055,7 @@ runs used them. The default limits have eight runs in two stages, and the stages
 \item We did not establish the cause of the starvation.
 \item OSD~B aborted in six runs of this paper. We found this after the
 measurements. We removed four of these runs from Table~\ref{tab:knobs}
-and marked the other two.
+and marked the other two. Table~\ref{tab:where} leaves out the two runs of stage~L with an abort.
 \item The backfill rebuilds a full copy of a pool at once. A drive that
 returns after a short time causes less work.
 \item The comparison with WPQ has two runs for each condition. The test
@@ -1180,7 +1197,7 @@ documentation, version 3.5. Read 10 December 2026.
 \url{https://etcd.io/docs/v3.5/faq/}
 \bibitem{fioetcd} M. Olivi and M. Spreitzer. Using fio to tell whether your
 storage is fast enough for etcd. IBM Cloud blog, 2019. Read in the Russian
-translation at \url{https://habr.com/ru/companies/slurm/articles/450892/}
+translation at \url{https://habr.com/ru/companies/slurm/articles/450892/}. We did not find the original.
 \bibitem{ocpetcd} Red Hat. OpenShift Container Platform 4.19, etcd,
 chapters 1 to 3. Read 10 December 2026.
 \url{https://docs.redhat.com/en/documentation/openshift_container_platform/4.19/html/etcd/etcd-practices}

@@ -73,6 +73,17 @@ Diagnosis (L1 and L2, runs with backfill): client requests slower than 1 s among
   other                                    7   0.1%   by primary osd.0/1/2: 1/5/1
   wait for readable                        1   0.0%   by primary osd.0/1/2: 1/0/0
 
+The same count with the two runs with an abort of osd.1 left out (L-1-4, L-2-11), by scripts/where.py: 10 runs, 5450 requests.
+  commit of a replica               2924  53.7%  by primary osd.0/1/2: 1340/30/1554
+  wait before the PG                1918  35.2%  by primary osd.0/1/2: 13/956/949
+  waiting for peered                 241   4.4%  by primary osd.0/1/2: 137/0/104
+  commit on the own drive            196   3.6%  by primary osd.0/1/2: 0/170/26
+  waiting for degraded object         97   1.8%  by primary osd.0/1/2: 44/6/47
+  other                               65   1.2%  by primary osd.0/1/2: 2/42/21
+  waiting for rw locks                 9   0.2%  by primary osd.0/1/2: 3/1/5
+scripts/where.py is a second version of the count. For all 12 runs it gives 2165 for "wait before the PG" and
+122 for "other", where the first version gave 2276 and 7. The other rows agree within 3 requests.
+
 M: sustained write. 16 runs of "ceph tell osd.N bench 2998927360 4194304" back to back. MB/s of each run:
   osd.0: 1831 1833 1849 1817 1828 1839 1835 1841 1857 1858 1856 1848 1845 1805 1727 1860
   osd.1: 2436 2421 2412 2463 2205 553 262 2380 2451 2428 2498 2444 2364 146 167 2458
