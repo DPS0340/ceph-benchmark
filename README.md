@@ -8,6 +8,16 @@ The study started with a narrower question about the queues below the mClock sch
 
 Status: all stages (A to P, and R) are measured and are in the draft `paper/backfill-starvation-draft.pdf`. The draft is not peer reviewed. Summaries are in `results/`, and the raw files with host names removed are in `results/raw/`. The cause of the starvation is open.
 
+Main results so far, for a load of 2000 requests per second during the backfill of one copy of a 150 GiB pool:
+
+| Recovery limits | Load that the client completed | Backfill time |
+|---|---|---|
+| 64 backfills for each OSD (the earlier configuration of this cluster) | 7 to 10% | 171 to 196 s |
+| 1 backfill (the default of Ceph) | 23 to 99% | 368 to 531 s |
+| 1 backfill and a limit of 0.1 on the recovery class of mClock | 100% | 1619 to 1735 s |
+
+After the removal of the recovery class limit, the backfill stayed slow until a restart of each OSD.
+
 ## Contents
 
 | Path | Content |
