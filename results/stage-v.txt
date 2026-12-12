@@ -52,3 +52,16 @@ the limit is removed. A limit tag above 0 in prev_tag does not show that a new r
 The valid evidence is the limit tag of queued requests (top_req) and the recovery speed. The stage S
 conclusion still holds by the backfill times (1599 s after removal, 500 s after restart) and by the
 tests above, but the counts of prev_tag limit tags are not evidence.
+
+Addendum: Ceph 20.2.5, same VM (upgraded with "ceph orch upgrade" to quay.io/ceph/ceph:v20.2.5), same script.
+Degraded objects left 20 s after size 3 (about 2,750 objects):
+
+   state                             limit removed first      profile removed first
+   limit 0.1 set                     2666 left, 7 queued      2687 left, 7 queued
+   both removed                      0 left, 0 queued         2686 left, 7 queued
+   after OSD restart                 0 left, 0 queued         0 left, 0 queued
+
+   OSD log (osd.0), profile removed first:
+     14:02:57.993 mClockScheduler: Setting balanced profile [...]
+     14:03:03.161 mClockScheduler: handle_conf_change Removing Key: osd_mclock_scheduler_background_recovery_lim for osd from Mon db
+So 20.2.5 has the same behavior. Reported as https://tracker.ceph.com/issues/84391 .

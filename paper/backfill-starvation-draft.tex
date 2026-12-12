@@ -9,9 +9,8 @@
 A Measurement on a Small Ceph Cluster with Consumer NVMe Drives}
 \author{Jiho Lee\\
 \small Department of Computer Engineering, Tech University of Korea\\
-\small Siheung, Republic of Korea\\
-\small \texttt{jiholee@tukorea.ac.kr}}
-\date{Draft 7, 12 December 2026. Not peer reviewed. We report stages A to P, and R to U.}
+\small Siheung, Republic of Korea}
+\date{Draft 8, 12 December 2026. Not peer reviewed. We report stages A to P, and R to V.}
 \usepackage{graphicx}
 \begin{document}
 \raggedbottom
@@ -42,10 +41,10 @@ for 10 to 14\% of the backfill. When we limited background recovery
 to 0.1 of OSD capacity, this share fell to about 2\%. The mean
 backfill time rose by a factor of 3.1.
 
-In two tests on this cluster with Ceph 20.2.4, we removed the
-\texttt{custom} profile and the limit from the configuration database.
-The OSDs reported a limit of zero, but their schedulers kept the
-limit until we restarted the OSDs.
+In Ceph 20.2.4 and 20.2.5, mClock reread the limit when we removed the
+\texttt{custom} profile first. Under the default profile it ignored
+the later removal, so the limit stayed until the OSD restarted.
+Removing the limit first cleared it.
 \end{abstract}
 
 \section{Introduction}
@@ -618,14 +617,15 @@ default of Ceph, which is 0, and the override option is off. Stages O
 and~R therefore do not have the same configuration. Stage~R has four parts. Part~A
 is one baseline and five backfills with the built-in profile. Part~B is
 three backfills with the profile \texttt{custom} and a limit of 0.1 on the
-recovery class. Part~C removes the profile and the limit, and repeats one
-baseline and two backfills. Then we restart each OSD, and part~D is one
-more backfill. The script reads the restart count of each OSD before and
-after each run.
+recovery class. In part~C we remove the profile first, then the limit.
+We repeat one baseline and two backfills. Then we restart each OSD
+and run one more backfill in part~D. The script reads the restart
+count of each OSD before and after each run.
 
-In stage~S we repeat the removal test of stage~R. We run one
-backfill without a limit, one with the limit of 0.1, and one after
-we remove it. We then restart each OSD and run three more backfills.
+In stage~S we repeat the removal test of stage~R.
+We run one backfill without a limit and one with the limit of 0.1.
+We remove the profile first, then the limit, and run another backfill.
+We then restart each OSD and run three more backfills.
 We use \texttt{dump\_op\_pq\_state} to record the scheduler queues
 of each OSD before each run and 70~s into the load.
 In stages S and T each OSD also reports 1 for
@@ -641,6 +641,12 @@ it 30~s after all PGs are clean. Each second fio records the request
 rate and the largest latency. We run two backfills without a recovery
 class limit and two with a limit of 0.1. After U-4 we remove the
 \texttt{custom} profile and restart each OSD.
+
+In stage~V on 12 December 2026 we test both orders of removal.
+On the live cluster we run no client load. Each probe raises the
+test pool from size~2 to size~3 for 60~s. We read the scheduler
+queues on each OSD at 30~s and 60~s. In a test virtual machine (VM)
+we count how many objects still lack a third copy.
 
 \section{Results}
 \subsection{Noise between identical runs}\label{sec:noise}
@@ -1079,9 +1085,10 @@ error. We did not measure device completions during the retries.
 We do not know why submission failed or whether the other aborts
 followed the same sequence.
 
-On 11 and 12 December we measured 24 backfills with one backfill
-per OSD. We counted 11 in stage~R, six in S, three in T, and four
-in U. We excluded the pool size increases before planned restarts.
+In stages R to U on 11 and 12 December we measured 24 backfills
+with one backfill per OSD. We counted 11 in stage~R, six in S,
+three in T, and four in U. We excluded the pool size increases
+before planned restarts.
 No OSD aborted or restarted during these 24 backfills.
 The cluster reported slow BlueStore operations on OSD~B after
 stage~R. We observed starvation in runs with no abort. We cannot rule
@@ -1124,7 +1131,8 @@ The client reached 80\% and 75\% of its target.
 give run counts. Time runs until all PGs are clean. Done gives the
 share of the target rate over 120~s. Read p99 is in ms. The 13 runs
 in stages R to T include the runs after restart. ``Removed'' means we
-deleted the limit from the configuration database.}\label{tab:limits}
+deleted the profile from the configuration database before we
+deleted the limit.}\label{tab:limits}
 \footnotesize\setlength{\tabcolsep}{2pt}
 \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}llrrr@{}}
 \toprule
@@ -1161,9 +1169,10 @@ times of the 11 runs. The rows below the dotted line cover
 stage~R.}\label{fig:limits}
 \end{figure*}
 
-\emph{A limit that stays after removal.} In part~C of stage~R we removed
-the \texttt{custom} profile and the limit from the configuration database. Each OSD
-then reported \texttt{balanced} and a recovery class limit of zero.
+\emph{A limit that stays after removal.} In part~C of stage~R we
+removed the \texttt{custom} profile from the configuration database
+before we removed the recovery class limit. Each OSD then reported
+\texttt{balanced} and a recovery class limit of zero.
 Yet the two backfills still took 1588 and 1776~s. The client reached
 its target in both early windows, as in part~B
 (Figure~\ref{fig:limits}).
@@ -1179,32 +1188,91 @@ We saw the same pattern in stage~S. After removal, S-C1 took
 each OSD, the three backfills took 500 to 521~s. The client reached
 77 to 83\% of its target.
 
-We inspected the scheduler queues in stage~S. Each OSD has eight
-queue shards. Each shard records the tags of the last request
-for each class it tracks. Class~0 covers background recovery.
-A positive limit tag means that the scheduler applied a limit to
-that request. Zero means that it applied none.
+In stage~S we counted limit tags in \texttt{prev\_tag}, but this
+field cannot tell us whether mClock limited a new request.
+The function \texttt{assign\_unpinned\_tag} in
+\path{src/dmclock/src/dmclock_server.h} does not store minus
+infinity (no limit), so each client record keeps its last finite
+limit tag.
 
-In S-A1 all eight shards on each OSD showed a zero limit tag for
-class~0. With the limit of 0.1 in S-B1, two shards on each OSD
-showed positive tags. Other shards still held older records.
-In S-C1 we read the queues 70~s into the load. We found class~0
-records in two shards on OSD~A, four on B, and three on C.
-Every one of these records showed a positive limit tag. At the
-same time each OSD reported 0 for the recovery class limit option
+\emph{The order of removal.} In stage~V we counted queued recovery
+requests (class~0) in the \texttt{top\_req} field of the scheduler
+dumps. A finite limit tag on a queued request means that the request
+waits for its limit. Table~\ref{tab:order} gives the counts for
+both orders of removal.
+
+\begin{table}[t]
+\centering\small
+\caption{Stage~V. Each column follows one order of removal.
+The live cluster counts cover six scheduler dumps per probe.
+The VM counts give the number of objects still degraded at the
+end of a 20~s measurement.}\label{tab:order}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrr@{}}
+\toprule
+State & Limit first & Profile first \\
+\midrule
+\multicolumn{3}{@{}l}{Live cluster, queued recovery requests with finite limit tags} \\
+Limit of 0.1 & 28 & 42 \\
+Both removed & 0 & 35 \\
+\midrule
+\multicolumn{3}{@{}l}{Test VM, Ceph 20.2.4, degraded objects} \\
+Limit of 0.1 & 2675 & 2679 \\
+Both removed & 0 & 2692 \\
+After OSD restart & 0 & 0 \\
+\midrule
+\multicolumn{3}{@{}l}{Test VM, Ceph 20.2.5, degraded objects} \\
+Limit of 0.1 & 2666 & 2687 \\
+Both removed & 0 & 2686 \\
+After OSD restart & 0 & 0 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+On the live cluster we saw no queued recovery requests before we
+set the limit. The count fell from 28 to 0 when we removed the
+limit first. It fell from 42 to 35 when we removed the profile
+first. Every queued recovery request we saw carried a finite limit
+tag. We then raised the pool to size~3 again before we restarted
+the OSDs. The backfill took about 1600~s, as with the limit in place.
+
+In the VM we used cephadm to run Ceph 20.2.4 on one host without
+Rook. The three OSDs used loop-backed LVM volumes. The test pool
+held about 2{,}750 objects of 4~MiB each. We raised the pool from
+size~2 to size~3, waited 4~s and counted degraded objects.
+We counted again 20~s later. We upgraded the VM to Ceph 20.2.5
+with \texttt{ceph orch upgrade} and ran the same script again.
+
+When we removed the limit first, all objects had a third copy by
+the second count. When we removed the profile first, we counted
+2692 degraded objects on Ceph 20.2.4 and 2686 on Ceph 20.2.5.
+After we restarted the OSDs, the second count was zero in every test.
+
+In the test VM we set \texttt{debug\_mclock} to 10. When we removed
+the profile first, both versions logged ``Setting balanced profile'' and
+then ``\texttt{handle\_conf\_change} Removing Key'' for
 \path{osd_mclock_scheduler_background_recovery_lim}.
-After the restart, all eight shards on each OSD showed zero limit
-tags for class~0 in S-D1. In S-D3 every class~0 record again
-showed a zero limit tag.
 
-On this cluster with Ceph 20.2.4, we removed the mClock profile
-\texttt{custom} and the recovery class limit from the configuration
-database. The scheduler of each running OSD kept the limit.
-Restarting each OSD cleared it. We saw this in two sequences that
-we started on different days. We checked the queues only in the
-second sequence. We did not test other orders of the steps, other
-ways to remove the limit, or a \texttt{custom} profile without a limit.
-We found no report of this behavior and plan to report it.
+The log matches the two steps in the Ceph 20.2.4 code.
+The function \texttt{handle\_conf\_change} in
+\path{src/osd/scheduler/mClockScheduler.cc} reloads all scheduler
+values when \texttt{osd\_mclock\_profile} changes. If the limit is
+still set, the scheduler reads 0.1 again. When a QoS value changes,
+the handler reloads the values only if the profile is
+\texttt{custom}. Otherwise the OSD removes the key from the
+monitor database without reloading the scheduler values.
+
+In Ceph 20.2.4 and 20.2.5, removing the profile first left the
+recovery class limit in force until the OSD restarted. When we
+removed the limit first, the scheduler cleared it while the
+profile was still \texttt{custom}.
+We reported this behavior as Ceph tracker
+issue~84391~\cite{cephtracker84391}.
+
+In September 2025 Ceph merged pull request 64978 into the
+development branch~\cite{cephpr64978}. The new handler reloads the
+values when any key it tracks changes. Ceph 21.2.0 has the new
+handler. Ceph 20.2.5 still has the old one. The VM test gave the
+same result on Ceph 20.2.5 as on 20.2.4. We did not test Ceph 21.2.0.
 
 \emph{Client service over a whole backfill.} In stage~U we measured
 four whole backfills with one backfill per OSD
@@ -1350,12 +1418,11 @@ Tables~\ref{tab:knobs} and~\ref{tab:where} describe runs without an
 abort. Leaving out runs with aborts changes the service we estimate.
 The abort in K-6 preceded the measurement. We lack comparable times
 at risk for an estimate of abort rates.
-\item All OSDs use dm-crypt. Stage~D tests encryption at the client
-only. We cannot separate the time in the drive from the time in
-the layers above it.
-\item We tested removal of the recovery class limit in two sequences
-with the same order of steps. We recorded the scheduler queues only
-in the second sequence.
+\item All OSDs on the live cluster use dm-crypt. Stage~D tests
+encryption at the client only. We cannot separate the time in the
+drive from the time in the layers above it.
+\item In stage~V we saw few queued requests per probe, and the
+test VM ran on one host.
 \item We report ranges and medians. The comparisons have few runs,
 and we did not test for equivalence.
 \end{itemize}
@@ -1381,10 +1448,10 @@ With a limit of 0.1 it spent about 2\% below half its target.
 The longest stretches lasted 28 and 33~s without the limit and
 9 and 10~s with it. The mean backfill time rose by a factor of 3.1.
 
-We tested removal twice on this cluster with Ceph 20.2.4.
-We removed the \texttt{custom} profile and the recovery class limit
-from the configuration database. The schedulers kept the limit
-until we restarted the OSDs.
+In Ceph 20.2.4 and 20.2.5 the order of removal mattered.
+When we removed the \texttt{custom} profile first, mClock kept the
+recovery class limit until the OSD restarted. When we removed
+the limit first, mClock cleared it without a restart.
 
 We suggest six checks for operators. First, compare the recovery
 limits on each running OSD with the configuration file and database.
@@ -1392,9 +1459,13 @@ Second, rerun the capacity benchmark and compare the result with the
 stored value. Third, measure sustained write speed on each OSD.
 Fourth, measure client rate and latency throughout a test backfill.
 Fifth, check crash records and restart counts even if the cluster
-looks healthy. Sixth, after removing a recovery class limit, time a
-test backfill or read the scheduler state. The option value alone
-does not show that state.
+looks healthy. Sixth, remove the recovery class limit while the
+profile is still \texttt{custom}. If you remove the profile first,
+restart the OSDs one at a time after you remove the limit. During
+a test backfill, check recovery speed and look for finite limit
+tags on queued recovery requests in \texttt{top\_req}. Neither
+\texttt{prev\_tag} nor the option value alone tells you whether
+the scheduler still limits recovery.
 
 \section*{Data and code}
 We provide the source, scripts, and measurements at
@@ -1408,6 +1479,11 @@ kind, start time, duration, and events.
 
 For Figure~\ref{fig:time} we use \texttt{scripts/fig-time.py} and
 the rates in \path{results/stage-u/rate-per-second.csv}.
+
+For stage~V we use \path{scripts/stage-v.sh} on the live cluster
+and \path{scripts/vm-order.sh} in the VM. The file
+\path{results/stage-v.txt} gives the results and corrects the
+scheduler evidence in \path{results/stage-s-t.txt}.
 
 For Table~\ref{tab:where} we run \texttt{scripts/where.py} on the
 directory of extracted files from \texttt{stage-l12.tar.gz}.
@@ -1473,11 +1549,17 @@ schedulers with background operations, part 2. Ceph blog, 2022.
 \bibitem{cephpr49437} S. Seshasayee. osd: Reduce backfill/recovery default
 limits for mClock and other optimizations. Ceph pull request 49437, 2022.
 \url{https://github.com/ceph/ceph/pull/49437}
+\bibitem{cephpr64978} Ceph pull request 64978: mclock: avoid using config
+keys for profiles, remove MonClient from MclockConfig.
+\url{https://github.com/ceph/ceph/pull/64978}, 2025.
 \bibitem{cephtentacle} Ceph authors and contributors. Tentacle release
 notes. \url{https://github.com/ceph/ceph/blob/main/doc/releases/tentacle.rst}
 \bibitem{cephtr71941} S. Seshasayee. osd: OSD benchmark on boot-up is
 unreliable in some cases. Ceph tracker issue 71941, 2025.
 \url{https://tracker.ceph.com/issues/71941}
+\bibitem{cephtracker84391} Ceph tracker issue 84391: mClock: recovery
+limit stays in the running OSD if osd\_mclock\_profile is removed
+before the QoS key. \url{https://tracker.ceph.com/issues/84391}, 2026.
 \bibitem{cephusers23} R. Diaz Maurin. Quincy osd bench in order to define
 osd\_mclock\_max\_capacity\_iops. ceph-users mailing list, 30 June 2023.
 \bibitem{cephcrypt} M. Nelson. Ceph Reef encryption performance. Ceph blog,
