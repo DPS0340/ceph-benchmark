@@ -65,3 +65,22 @@ Degraded objects left 20 s after size 3 (about 2,750 objects):
      14:02:57.993 mClockScheduler: Setting balanced profile [...]
      14:03:03.161 mClockScheduler: handle_conf_change Removing Key: osd_mclock_scheduler_background_recovery_lim for osd from Mon db
 So 20.2.5 has the same behavior. Reported as https://tracker.ceph.com/issues/84391 .
+
+Addendum: Ceph 21.2.0 ("umbrella", the image reports "dev - RelWithDebInfo"), same VM, upgraded from 20.2.5
+with "ceph orch upgrade", same script, 12 December 2026 23:16 to 23:23 KST.
+Degraded objects left 20 s after size 3:
+
+   state                             limit removed first      profile removed first
+   limit 0.1 set                     2890 left                2885 left
+   both removed                      0 left                   0 left
+   after OSD restart                 0 left                   0 left
+
+   OSD log (osd.0), profile removed first. The scheduler code is now in mclock_common:
+     14:20:56.808 mclock_common: set_from_config: [...]
+     14:20:56.808 mclock_common: Setting balanced profile [...]
+     14:21:01.986 mclock_common: set_from_config: [...]
+     14:21:01.986 mclock_common: Setting balanced profile [...]
+   The removal of the limit at 14:21:01 reloads the values. 20.2.x logged "Removing Key" at this step.
+So 21.2.0 does not keep the limit in either order.
+The count of queued recovery requests in the script is 0 on 21.2.0 even with the limit set. The format of
+dump_op_pq_state changed, and the grep in the script does not match it. Do not use that count on 21.2.0.
