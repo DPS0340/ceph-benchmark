@@ -357,14 +357,45 @@ file system backend to BlueStore~\cite{bluestore}. They state that
 compaction in RocksDB and write amplification limit the performance of
 OSDs on NVMe drives.
 
-\emph{Method.} Schroeder et al. explain how open and closed load
-generators differ under load~\cite{openclosed}. Aqueduct controls
-data migration to protect foreground service~\cite{aqueduct}.
-Holland and Gibson study how placement spreads reconstruction work
-across disks~\cite{declustering}. Mytkowicz et al. show how small
-changes in the experimental setup can bias results~\cite{wrongdata}.
-In our tests, placement and the order of runs limit what we can
-attribute to a change in recovery settings.
+\emph{Load models.} Schroeder et al. separate two models of load. In a
+closed system a new request arrives only after an earlier request
+completes. In an open system requests arrive from outside at a rate that
+does not depend on completions~\cite{openclosed}. They show that for the
+same load the mean response time is much lower in a closed system, by an
+order of magnitude or more in their examples. Their closed model has a
+think time between two requests of a user. Our generator has no think
+time. It follows its target rate while fewer than 32 requests are open,
+and it acts as a closed system when 32 are open. Our latencies under
+heavy backfill are therefore latencies of a closed system.
+
+\emph{Background work with a bound on foreground latency.} Aqueduct moves
+data between storage devices while applications run~\cite{aqueduct}. A
+feedback controller reads the latency of the foreground work and sets the
+rate of the migration. On a disk array with a synthetic load, the latency
+bound was broken in 17\% of the sampling periods with Aqueduct and in 70\%
+and 100\% with two methods that have no control. The migration took
+longer. The recovery class limit of mClock that we test is a fixed limit
+and has no feedback.
+
+\emph{Rebuild speed against user latency.} Holland and Gibson study the
+rebuild of a failed disk in a parity array~\cite{declustering}. Their
+layout lowers the share of each surviving disk that the rebuild reads. In
+a simulation of 21 disks, an array with a declustering ratio of 0.15
+rebuilt a disk about two times as fast as RAID~5, and the mean response
+time of users was about 33\% lower. Eight rebuild processes in place of
+one cut the rebuild time by a factor of four to six and raised the
+response time by 35 to 75\%. Our runs with 64 backfills and with one
+backfill show the same trade on a replicated system, with a much larger
+loss for the client.
+
+\emph{Bias from the setup.} Mytkowicz et al. show that details of an
+experiment that look harmless change its result~\cite{wrongdata}. The
+link order of a program moved the measured speedup of a compiler option
+between 0.92 and 1.10. They propose to repeat a measurement over many
+random setups and to test a conclusion with an intervention. We did not
+randomize. The order of our runs is fixed, and the stages ran at
+different times of the day. Section~\ref{sec:method} and the Limits
+state this.
 
 \emph{Papers that cite mClock.} On 12 December 2026 we found 270
 papers that cite mClock in the Semantic Scholar index. We searched
@@ -383,9 +414,10 @@ citation list.
 We still need the page numbers of the mClock paper.
 We need to read the second half of Dean and Barroso. We also need to
 read sections 5 to 9 of Aghayev et al. and check the charts of the
-Ceph study.
-Before submission we must read all four papers in the Method paragraph
-of Related Work~\cite{openclosed,aqueduct,declustering,wrongdata}.}
+Ceph study. We read four further papers on 12 December
+2026~\cite{openclosed,aqueduct,declustering,wrongdata}: the first in
+full, and the abstract, the results, and the method sections of the
+other three.}
 
 \section{Method}\label{sec:method}
 \subsection{Cluster}
@@ -476,9 +508,10 @@ availability or redundancy.
 The load generator runs fio~3.35 with the rbd engine. The base load is
 4~KiB random I/O with 70\% reads. The target rate is 2000 requests
 per second (1400 reads and 600 writes) with at most 32 requests open.
-The generator is closed. When 32 requests are open,
-it sends the next request only after one of them completes. A slow
-volume thus lowers the rate at which requests arrive~\cite{openclosed}. We
+When 32 requests are open, the generator
+sends the next request only after one of them completes. In the terms of
+Schroeder et al. it then acts as a closed system~\cite{openclosed}, and a
+slow volume lowers the rate at which requests arrive. We
 add the read and write rates and divide by the target
 rate. The tables call this share ``done''. After a slow period fio
 sends requests faster to catch up. The value of ``done'' depends on
@@ -1535,16 +1568,20 @@ Performance optimization for all flash scale-out storage. In \emph{2016
 IEEE International Conference on Cluster Computing (CLUSTER)}, pages 316 to
 325, 2016. doi:10.1109/CLUSTER.2016.11
 \bibitem{openclosed} B. Schroeder, A. Wierman, and M. Harchol-Balter.
-Open versus closed: A cautionary tale. In \emph{NSDI}, 2006.
+Open versus closed: A cautionary tale. In \emph{3rd Symposium on Networked
+Systems Design and Implementation (NSDI~'06)}, 2006.
+\url{https://www.usenix.org/legacy/event/nsdi06/tech/full_papers/schroeder/schroeder_html/}
 \bibitem{aqueduct} C. Lu, G. A. Alvarez, and J. Wilkes.
 Aqueduct: Online data migration with performance guarantees.
-In \emph{FAST}, 2002.
+In \emph{Conference on File and Storage Technologies (FAST~'02)}, pages
+219 to 230, 2002.
 \bibitem{declustering} M. Holland and G. A. Gibson.
 Parity declustering for continuous operation in redundant disk arrays.
-In \emph{ASPLOS}, 1992.
+In \emph{5th Conference on Architectural Support for Programming
+Languages and Operating Systems (ASPLOS~V)}, 1992.
 \bibitem{wrongdata} T. Mytkowicz, A. Diwan, M. Hauswirth, and P. F. Sweeney.
 Producing wrong data without doing anything obviously wrong!
-In \emph{ASPLOS}, 2009.
+In \emph{ASPLOS~'09}, 2009.
 \end{thebibliography}
 
 \appendix
