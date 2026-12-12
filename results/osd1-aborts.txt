@@ -51,3 +51,12 @@ Stage Q (27 runs) is not used for results. The backfill time of the same conditi
 with the mClock profile custom (b64: 171 to 196 s on 10 December, 473 to 544 s in stage Q), and four runs had an abort.
 Timed backfills with no client load after stage Q: 525 s, 430 s (after a change of the profile to custom and back,
 with an abort inside), 192 s.
+
+Stage R (11 to 12 December, 22:26 to 02:41): 11 backfills with the default recovery limits (one backfill, one
+active recovery operation for each OSD). No abort. The restart count of each OSD stayed 0.
+All 18 aborts above happened with 64 backfills and 200 active recovery operations.
+
+How the abort happens: bdev_aio_max_queue_depth is 1024, bdev_aio_submit_retry_max is 16, and
+bdev_aio_submit_retry_initial_delay_us is 125 with a doubled delay for each try. The sum of the delays is about
+8.2 s. If the drive holds 1024 requests and completes none in that time, KernelDevice::aio_submit stops the daemon.
+fs.aio-nr was 2048 of fs.aio-max-nr 65536 on each host, so the kernel limit was not the cause.

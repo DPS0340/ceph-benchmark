@@ -21,6 +21,7 @@ One archive for each stage. Each archive has the output files of that stage with
 | `stage-k.tar.gz` | K: virtual machines running and stopped, capacity benchmark |
 | `stage-l3.tar.gz` | L3: OSD memory target 4 GiB |
 | `stage-p.tar.gz` | P: one baseline run after the night |
+| `stage-r.tar.gz` | R: default recovery limits, a limit on the recovery class, and its removal |
 
 Kinds of file:
 
@@ -30,6 +31,7 @@ Kinds of file:
 - `*-samples.jsonl`: queue lengths and latency counters of each OSD, one line each 3 s.
 - `*-pgstat.txt`: `ceph pg stat` during the run.
 - `*-blkstat-*.txt`: `/sys/block/<device>/stat` of each OSD drive.
+- `*-effective.txt`: the scheduler and recovery values that each running OSD reported before the run.
 - `log`: the times of each step of the stage.
 
 `scripts/publish-raw.py` made these archives. It replaced host names and the names of virtual

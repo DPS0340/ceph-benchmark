@@ -1,0 +1,36 @@
+Stage R, 11 to 12 December 2026 (22:26 to 02:41). Backfill with the default recovery limits.
+
+Before the stage: the lines osd_max_backfills = 64 and osd_recovery_max_active = 200 were removed from the
+configuration file of the OSDs, and each OSD was restarted. Each OSD then reported osd_max_backfills 1 and
+osd_recovery_max_active 1, mClock scheduler, profile balanced.
+
+Load: 1400 reads/s and 600 writes/s of 4 KiB, as in stages I to P. Backfill: the third copy of the 150 GiB pool.
+done = share of the offered load that the client completed. Latency in ms. time = seconds until all PGs are clean.
+
+run                 reads/s  done   read p50  read p99  read p99.9  writes/s  write p50  write p99  time
+A0 base               1400   100%     1.7        5        17         600        3.4        10        -
+A1 default            1385    99%     3.0       20        34         594       15.9        40       500
+A2 default            1177    84%     2.8       56       300         505       16.9       346       469
+A3 default            1064    76%     2.6      122       354         459       16.4       371       531
+A4 default             957    68%     2.8      146       476         411       18.5       396       458
+A5 default            1272    91%     2.9       51       249         545       15.8       279       457
+B1 custom, lim 0.1    1400   100%     2.3       13        48         600        9.4        33      1735
+B2 custom, lim 0.1    1400   100%     2.3       13        24         600        9.9        37      1723
+B3 custom, lim 0.1    1400   100%     2.1       12        28         600        6.7        30      1619
+C0 base, removed      1400   100%     1.7        5        14         600        3.4        10        -
+C1 limit removed      1400   100%     2.2       12        22         600        9.4        27      1588
+C2 limit removed      1400   100%     2.2       12        22         600        9.4        26      1776
+(restart of each OSD)
+D1 after restart      1149    82%     2.1       99       321         493       11.9       401       572
+
+B: ceph config set osd osd_mclock_profile custom, osd_mclock_scheduler_background_recovery_lim 0.1.
+C: both removed from the configuration database at 01:15. Each OSD then reported profile balanced and
+   osd_mclock_scheduler_background_recovery_lim 0.000000 (files R-C1-after-removal-effective.txt).
+   The backfill time stayed at the level of B until the restart.
+   Not done: a dump of the scheduler queues (dump_op_pq_state) in part C.
+
+Restart count of each OSD pod: 0 before and after each of the 13 runs. No new crash record.
+After the stage the cluster reported BLUESTORE_SLOW_OP_ALERT for osd.1.
+
+Mistake in the first try of this stage (21:57): the script wrote the configuration file with no final newline.
+Ceph did not read the file, and osd.0 did not start for about 20 minutes. No measurement comes from that try.
