@@ -1,0 +1,114 @@
+{
+    "OSD:ShardedOpWQ:0": {
+        "queue_sizes": {
+            "high_priority_queue": 0,
+            "scheduler": 0
+        },
+        "mClockClients": {
+            "client_count": 3,
+            "clients": "{ PriorityQueue::  { client:{ class_id: 0 client_id: 0 profile_id: 0 }, record:{ ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152349.6293 p:927183.8756 l:0.0000 } req_count:0 top_req:none } }  { client:{ class_id: 1 client_id: 0 profile_id: 0 }, record:{ ClientRec:: client:{ class_id: 1 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152224.9183 p:676370.1067 l:152224.9183 } req_count:0 top_req:none } }  { client:{ class_id: 3 client_id: 0 profile_id: 0 }, record:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152365.1408 p:967512.3277 l:0.0000 } req_count:0 top_req:none } } { reservation_top:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152365.1408 p:967512.3277 l:0.0000 } req_count:0 top_req:none } } { ready_top:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152365.1408 p:967512.3277 l:0.0000 } req_count:0 top_req:none } } { limit_top:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152365.1408 p:967512.3277 l:0.0000 } req_count:0 top_req:none } } }"
+        },
+        "mClockQueues": {
+            "queues": "RESER:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152365.1408 p:967512.3277 l:0.0000 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 1 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152224.9183 p:676370.1067 l:152224.9183 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152349.6293 p:927183.8756 l:0.0000 } req_count:0 top_req:none }LIMIT:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152365.1408 p:967512.3277 l:0.0000 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 1 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152224.9183 p:676370.1067 l:152224.9183 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152349.6293 p:927183.8756 l:0.0000 } req_count:0 top_req:none }READY:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152365.1408 p:967512.3277 l:0.0000 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 1 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152224.9183 p:676370.1067 l:152224.9183 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152349.6293 p:927183.8756 l:0.0000 } req_count:0 top_req:none }"
+        },
+        "HighPriorityQueue": {}
+    },
+    "OSD:ShardedOpWQ:1": {
+        "queue_sizes": {
+            "high_priority_queue": 0,
+            "scheduler": 0
+        },
+        "mClockClients": {
+            "client_count": 3,
+            "clients": "{ PriorityQueue::  { client:{ class_id: 0 client_id: 0 profile_id: 0 }, record:{ ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152351.6400 p:688154.6745 l:0.0000 } req_count:0 top_req:none } }  { client:{ class_id: 1 client_id: 0 profile_id: 0 }, record:{ ClientRec:: client:{ class_id: 1 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152224.9183 p:971156.8547 l:152224.9183 } req_count:0 top_req:none } }  { client:{ class_id: 3 client_id: 0 profile_id: 0 }, record:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.7813 p:576988.3277 l:0.0000 } req_count:0 top_req:none } } { reservation_top:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.7813 p:576988.3277 l:0.0000 } req_count:0 top_req:none } } { ready_top:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.7813 p:576988.3277 l:0.0000 } req_count:0 top_req:none } } { limit_top:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.7813 p:576988.3277 l:0.0000 } req_count:0 top_req:none } } }"
+        },
+        "mClockQueues": {
+            "queues": "RESER:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.7813 p:576988.3277 l:0.0000 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 1 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152224.9183 p:971156.8547 l:152224.9183 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152351.6400 p:688154.6745 l:0.0000 } req_count:0 top_req:none }LIMIT:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.7813 p:576988.3277 l:0.0000 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 1 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152224.9183 p:971156.8547 l:152224.9183 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152351.6400 p:688154.6745 l:0.0000 } req_count:0 top_req:none }READY:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.7813 p:576988.3277 l:0.0000 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 1 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152224.9183 p:971156.8547 l:152224.9183 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152351.6400 p:688154.6745 l:0.0000 } req_count:0 top_req:none }"
+        },
+        "HighPriorityQueue": {}
+    },
+    "OSD:ShardedOpWQ:2": {
+        "queue_sizes": {
+            "high_priority_queue": 0,
+            "scheduler": 0
+        },
+        "mClockClients": {
+            "client_count": 2,
+            "clients": "{ PriorityQueue::  { client:{ class_id: 0 client_id: 0 profile_id: 0 }, record:{ ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152351.6397 p:729564.4330 l:0.0000 } req_count:0 top_req:none } }  { client:{ class_id: 3 client_id: 0 profile_id: 0 }, record:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.4295 p:388548.3407 l:0.0000 } req_count:0 top_req:none } } { reservation_top:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.4295 p:388548.3407 l:0.0000 } req_count:0 top_req:none } } { ready_top:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.4295 p:388548.3407 l:0.0000 } req_count:0 top_req:none } } { limit_top:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.4295 p:388548.3407 l:0.0000 } req_count:0 top_req:none } } }"
+        },
+        "mClockQueues": {
+            "queues": "RESER:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.4295 p:388548.3407 l:0.0000 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152351.6397 p:729564.4330 l:0.0000 } req_count:0 top_req:none }LIMIT:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.4295 p:388548.3407 l:0.0000 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152351.6397 p:729564.4330 l:0.0000 } req_count:0 top_req:none }READY:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.4295 p:388548.3407 l:0.0000 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152351.6397 p:729564.4330 l:0.0000 } req_count:0 top_req:none }"
+        },
+        "HighPriorityQueue": {}
+    },
+    "OSD:ShardedOpWQ:3": {
+        "queue_sizes": {
+            "high_priority_queue": 0,
+            "scheduler": 0
+        },
+        "mClockClients": {
+            "client_count": 3,
+            "clients": "{ PriorityQueue::  { client:{ class_id: 0 client_id: 0 profile_id: 0 }, record:{ ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152223.6981 p:214245.4397 l:152376.3274 } req_count:0 top_req:none } }  { client:{ class_id: 1 client_id: 0 profile_id: 0 }, record:{ ClientRec:: client:{ class_id: 1 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152228.9183 p:426706.2100 l:152230.6368 } req_count:0 top_req:none } }  { client:{ class_id: 3 client_id: 0 profile_id: 0 }, record:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.4295 p:167968.3407 l:0.0000 } req_count:0 top_req:none } } { reservation_top:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.4295 p:167968.3407 l:0.0000 } req_count:0 top_req:none } } { ready_top:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.4295 p:167968.3407 l:0.0000 } req_count:0 top_req:none } } { limit_top:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.4295 p:167968.3407 l:0.0000 } req_count:0 top_req:none } } }"
+        },
+        "mClockQueues": {
+            "queues": "RESER:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.4295 p:167968.3407 l:0.0000 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 1 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152228.9183 p:426706.2100 l:152230.6368 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152223.6981 p:214245.4397 l:152376.3274 } req_count:0 top_req:none }LIMIT:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.4295 p:167968.3407 l:0.0000 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 1 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152228.9183 p:426706.2100 l:152230.6368 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152223.6981 p:214245.4397 l:152376.3274 } req_count:0 top_req:none }READY:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.4295 p:167968.3407 l:0.0000 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 1 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152228.9183 p:426706.2100 l:152230.6368 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152223.6981 p:214245.4397 l:152376.3274 } req_count:0 top_req:none }"
+        },
+        "HighPriorityQueue": {}
+    },
+    "OSD:ShardedOpWQ:4": {
+        "queue_sizes": {
+            "high_priority_queue": 0,
+            "scheduler": 0
+        },
+        "mClockClients": {
+            "client_count": 1,
+            "clients": "{ PriorityQueue::  { client:{ class_id: 3 client_id: 0 profile_id: 0 }, record:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152365.0639 p:982296.3321 l:0.0000 } req_count:0 top_req:none } } { reservation_top:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152365.0639 p:982296.3321 l:0.0000 } req_count:0 top_req:none } } { ready_top:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152365.0639 p:982296.3321 l:0.0000 } req_count:0 top_req:none } } { limit_top:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152365.0639 p:982296.3321 l:0.0000 } req_count:0 top_req:none } } }"
+        },
+        "mClockQueues": {
+            "queues": "RESER:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152365.0639 p:982296.3321 l:0.0000 } req_count:0 top_req:none }LIMIT:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152365.0639 p:982296.3321 l:0.0000 } req_count:0 top_req:none }READY:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152365.0639 p:982296.3321 l:0.0000 } req_count:0 top_req:none }"
+        },
+        "HighPriorityQueue": {}
+    },
+    "OSD:ShardedOpWQ:5": {
+        "queue_sizes": {
+            "high_priority_queue": 0,
+            "scheduler": 0
+        },
+        "mClockClients": {
+            "client_count": 3,
+            "clients": "{ PriorityQueue::  { client:{ class_id: 0 client_id: 0 profile_id: 0 }, record:{ ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152365.2246 p:554831.6503 l:0.0000 } req_count:0 top_req:none } }  { client:{ class_id: 1 client_id: 0 profile_id: 0 }, record:{ ClientRec:: client:{ class_id: 1 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152224.9183 p:490322.0651 l:152224.9183 } req_count:0 top_req:none } }  { client:{ class_id: 3 client_id: 0 profile_id: 0 }, record:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152080.0022 p:318063.8747 l:0.0000 } req_count:0 top_req:none } } { reservation_top:{ ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152365.2246 p:554831.6503 l:0.0000 } req_count:0 top_req:none } } { ready_top:{ ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152365.2246 p:554831.6503 l:0.0000 } req_count:0 top_req:none } } { limit_top:{ ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152365.2246 p:554831.6503 l:0.0000 } req_count:0 top_req:none } } }"
+        },
+        "mClockQueues": {
+            "queues": "RESER:{ ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152365.2246 p:554831.6503 l:0.0000 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152080.0022 p:318063.8747 l:0.0000 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 1 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152224.9183 p:490322.0651 l:152224.9183 } req_count:0 top_req:none }LIMIT:{ ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152365.2246 p:554831.6503 l:0.0000 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152080.0022 p:318063.8747 l:0.0000 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 1 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152224.9183 p:490322.0651 l:152224.9183 } req_count:0 top_req:none }READY:{ ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152365.2246 p:554831.6503 l:0.0000 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152080.0022 p:318063.8747 l:0.0000 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 1 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152224.9183 p:490322.0651 l:152224.9183 } req_count:0 top_req:none }"
+        },
+        "HighPriorityQueue": {}
+    },
+    "OSD:ShardedOpWQ:6": {
+        "queue_sizes": {
+            "high_priority_queue": 0,
+            "scheduler": 0
+        },
+        "mClockClients": {
+            "client_count": 2,
+            "clients": "{ PriorityQueue::  { client:{ class_id: 1 client_id: 0 profile_id: 0 }, record:{ ClientRec:: client:{ class_id: 1 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152224.9179 p:676370.2096 l:152224.9179 } req_count:0 top_req:none } }  { client:{ class_id: 3 client_id: 0 profile_id: 0 }, record:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152123.1141 p:191778.1169 l:0.0000 } req_count:0 top_req:none } } { reservation_top:{ ClientRec:: client:{ class_id: 1 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152224.9179 p:676370.2096 l:152224.9179 } req_count:0 top_req:none } } { ready_top:{ ClientRec:: client:{ class_id: 1 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152224.9179 p:676370.2096 l:152224.9179 } req_count:0 top_req:none } } { limit_top:{ ClientRec:: client:{ class_id: 1 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152224.9179 p:676370.2096 l:152224.9179 } req_count:0 top_req:none } } }"
+        },
+        "mClockQueues": {
+            "queues": "RESER:{ ClientRec:: client:{ class_id: 1 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152224.9179 p:676370.2096 l:152224.9179 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152123.1141 p:191778.1169 l:0.0000 } req_count:0 top_req:none }LIMIT:{ ClientRec:: client:{ class_id: 1 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152224.9179 p:676370.2096 l:152224.9179 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152123.1141 p:191778.1169 l:0.0000 } req_count:0 top_req:none }READY:{ ClientRec:: client:{ class_id: 1 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152224.9179 p:676370.2096 l:152224.9179 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152123.1141 p:191778.1169 l:0.0000 } req_count:0 top_req:none }"
+        },
+        "HighPriorityQueue": {}
+    },
+    "OSD:ShardedOpWQ:7": {
+        "queue_sizes": {
+            "high_priority_queue": 0,
+            "scheduler": 0
+        },
+        "mClockClients": {
+            "client_count": 2,
+            "clients": "{ PriorityQueue::  { client:{ class_id: 0 client_id: 0 profile_id: 0 }, record:{ ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152351.6403 p:512192.4334 l:0.0000 } req_count:0 top_req:none } }  { client:{ class_id: 3 client_id: 0 profile_id: 0 }, record:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.4295 p:179621.3408 l:0.0000 } req_count:0 top_req:none } } { reservation_top:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.4295 p:179621.3408 l:0.0000 } req_count:0 top_req:none } } { ready_top:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.4295 p:179621.3408 l:0.0000 } req_count:0 top_req:none } } { limit_top:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.4295 p:179621.3408 l:0.0000 } req_count:0 top_req:none } } }"
+        },
+        "mClockQueues": {
+            "queues": "RESER:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.4295 p:179621.3408 l:0.0000 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152351.6403 p:512192.4334 l:0.0000 } req_count:0 top_req:none }LIMIT:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.4295 p:179621.3408 l:0.0000 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152351.6403 p:512192.4334 l:0.0000 } req_count:0 top_req:none }READY:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152364.4295 p:179621.3408 l:0.0000 } req_count:0 top_req:none }, { ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:152351.6403 p:512192.4334 l:0.0000 } req_count:0 top_req:none }"
+        },
+        "HighPriorityQueue": {}
+    }
+}

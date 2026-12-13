@@ -1,0 +1,30 @@
+17:52:44 1797151964 start restarts osd.0=0 osd.1=0 osd.2=0 
+17:53:40 1797152020 C3-1 begin: osd.0 "osd_mclock_profile":"balanced" "osd_mclock_scheduler_background_recovery_lim":"0.000000" "osd_max_backfills":"1" "osd_recovery_max_active":"1" 
+17:54:37 1797152077 C3-1 pgstat 249 pgs: 2 active+undersized+degraded+remapped+backfilling, 13 active+undersized+degraded+remapped+backfill_wait, 234 active+clean; 341 GiB data, 878 
+17:55:09 1797152109 C3-1 end restarts osd.0=0 osd.1=0 osd.2=0 
+17:56:03 1797152163 F8-1 begin: osd.0 "osd_mclock_profile":"balanced" "osd_mclock_scheduler_background_recovery_lim":"0.000000" "osd_max_backfills":"1" "osd_recovery_max_active":"1" 
+17:57:00 1797152220 F8-1 pgstat 249 pgs: 14 active+undersized+degraded+remapped+backfill_wait, 2 active+undersized+degraded+remapped+backfilling, 233 active+clean; 341 GiB data, 868 
+17:57:32 1797152252 F8-1 end restarts osd.0=0 osd.1=0 osd.2=0 
+17:58:27 1797152307 C3-2 begin: osd.0 "osd_mclock_profile":"balanced" "osd_mclock_scheduler_background_recovery_lim":"0.000000" "osd_max_backfills":"1" "osd_recovery_max_active":"1" 
+17:59:24 1797152364 C3-2 pgstat 249 pgs: 13 active+undersized+degraded+remapped+backfill_wait, 2 active+undersized+degraded+remapped+backfilling, 234 active+clean; 341 GiB data, 879 
+17:59:56 1797152396 C3-2 end restarts osd.0=0 osd.1=0 osd.2=0 
+18:00:50 1797152450 F8-2 begin: osd.0 "osd_mclock_profile":"balanced" "osd_mclock_scheduler_background_recovery_lim":"0.000000" "osd_max_backfills":"1" "osd_recovery_max_active":"1" 
+18:01:46 1797152506 F8-2 pgstat 249 pgs: 2 active+undersized+degraded+remapped+backfilling, 14 active+undersized+degraded+remapped+backfill_wait, 233 active+clean; 341 GiB data, 869 
+18:02:17 1797152537 F8-2 end restarts osd.0=0 osd.1=0 osd.2=0 
+18:03:12 1797152592 C3-3 begin: osd.0 "osd_mclock_profile":"balanced" "osd_mclock_scheduler_background_recovery_lim":"0.000000" "osd_max_backfills":"1" "osd_recovery_max_active":"1" 
+18:04:08 1797152648 C3-3 pgstat 249 pgs: 2 active+undersized+degraded+remapped+backfilling, 13 active+undersized+degraded+remapped+backfill_wait, 234 active+clean; 341 GiB data, 879 
+18:04:39 1797152679 C3-3 end restarts osd.0=0 osd.1=0 osd.2=0 
+18:05:34 1797152734 F8-3 begin: osd.0 "osd_mclock_profile":"balanced" "osd_mclock_scheduler_background_recovery_lim":"0.000000" "osd_max_backfills":"1" "osd_recovery_max_active":"1" 
+18:06:30 1797152790 F8-3 pgstat 249 pgs: 14 active+undersized+degraded+remapped+backfill_wait, 2 active+undersized+degraded+remapped+backfilling, 233 active+clean; 341 GiB data, 869 
+18:07:01 1797152821 F8-3 end restarts osd.0=0 osd.1=0 osd.2=0 
+19:01:22 1797156082 restart osd.0
+19:02:15 1797156135 osd.0 is up
+19:02:16 1797156136 restart osd.1
+19:03:19 1797156199 osd.1 is up
+19:03:20 1797156200 restart osd.2
+19:04:24 1797156264 osd.2 is up
+19:04:27 1797156267 END begin: osd.0 "osd_mclock_profile":"balanced" "osd_mclock_scheduler_background_recovery_lim":"0.000000" "osd_max_backfills":"1" "osd_recovery_max_active":"1" 
+19:05:23 1797156323 END pgstat 249 pgs: 249 active+clean; 341 GiB data, 1011 GiB used, 4.5 TiB / 5.5 TiB avail; 15 KiB/s rd, 63 KiB/s wr, 23 op/s
+19:05:55 1797156355 END end restarts osd.0=0 osd.1=0 osd.2=0 
+19:07:01 1797156421 cleanup: custom profile removed, pool size 2, scrub flags cleared, restarts osd.0=0 osd.1=0 osd.2=0 . osd.0 "osd_mclock_profile":"balanced" "osd_mclock_scheduler_background_recovery_lim":"0.000000" "osd_max_backfills":"1" "osd_recovery_max_active":"1" 
+DONE

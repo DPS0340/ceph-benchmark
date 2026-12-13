@@ -27,3 +27,19 @@ nothing was left to compare. The mon database after the run was the same as befo
 So on Ceph 20.2.4 with mClock, a declared value for these keys does not stay in the mon database.
 This also explains the missing osd_max_backfills entry after part 1. The checks mclock-ignores and
 qos-key-ignored only see values that stay, for example values from a local file.
+
+Part 2, 17:52 to 19:07 KST: the stale scheduler limit (F8) and its control (C3), script eval-drift-2.sh.
+Each probe started a backfill of bench-mclock (size 2 to 3) and ran ceph-drift with the queue check at 30 s and 60 s.
+probe  30 s                                      60 s
+C3-1   no error                                  no error
+F8-1   stale-scheduler-limit on osd.1, osd.2     stale-scheduler-limit on osd.2
+C3-2   no error                                  no error
+F8-2   stale-scheduler-limit on osd.0            stale-scheduler-limit on osd.0, osd.2
+C3-3   no error                                  no error
+F8-3   stale-scheduler-limit on osd.1, osd.2     stale-scheduler-limit on osd.2
+Each error reported limit tags on 7 queued requests. By probe: F8 found 6 of 6, C3 gave 0 of 6 false errors.
+By OSD: an OSD is only seen when it has queued recovery requests at that moment, so 9 of 18 OSD reads gave an error.
+After the probes each OSD restarted once (19:01 to 19:04). The END probe found no error, but the pool was
+already at size 3 after the restarts, so END ran without a backfill and does not test the restart.
+Cleanup: 249 active+clean, pool size 2, flags back, mon database the same as before part 1, restarts 0
+(apart from the planned restarts), no crash, 2 guest VMs Running. The BlueStore slow op alert on osd.1 cleared.

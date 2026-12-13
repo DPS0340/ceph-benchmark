@@ -1,0 +1,179 @@
+[
+  {
+    "severity": "error",
+    "check": "stale-scheduler-limit",
+    "osd": 2,
+    "key": "osd_mclock_scheduler_background_recovery_lim",
+    "declared": "0 (no limit, profile balanced)",
+    "used": "limit tags on 7 queued requests",
+    "message": "the scheduler still applies a limit that the configuration removed. Restart the OSD (Ceph 18 to 20, tracker issue 84391)"
+  },
+  {
+    "severity": "warn",
+    "check": "local-overrides-mon",
+    "osd": 0,
+    "key": "osd_recovery_max_single_start",
+    "declared": "100",
+    "used": "1",
+    "source": "file",
+    "message": "the mon config database declares another value, but the OSD uses the value from a local ceph.conf (with Rook: the rook-config-override ConfigMap)"
+  },
+  {
+    "severity": "warn",
+    "check": "mclock-forces-sleep",
+    "osd": 0,
+    "key": "osd_recovery_sleep",
+    "declared": "0.100000",
+    "used": "0.000000",
+    "source": "override",
+    "message": "mClock is in use and sets this sleep to 0, so the mon value has no effect"
+  },
+  {
+    "severity": "warn",
+    "check": "local-overrides-mon",
+    "osd": 1,
+    "key": "osd_recovery_max_single_start",
+    "declared": "100",
+    "used": "1",
+    "source": "file",
+    "message": "the mon config database declares another value, but the OSD uses the value from a local ceph.conf (with Rook: the rook-config-override ConfigMap)"
+  },
+  {
+    "severity": "warn",
+    "check": "mclock-forces-sleep",
+    "osd": 1,
+    "key": "osd_recovery_sleep",
+    "declared": "0.100000",
+    "used": "0.000000",
+    "source": "override",
+    "message": "mClock is in use and sets this sleep to 0, so the mon value has no effect"
+  },
+  {
+    "severity": "warn",
+    "check": "local-overrides-mon",
+    "osd": 2,
+    "key": "osd_recovery_max_single_start",
+    "declared": "100",
+    "used": "1",
+    "source": "file",
+    "message": "the mon config database declares another value, but the OSD uses the value from a local ceph.conf (with Rook: the rook-config-override ConfigMap)"
+  },
+  {
+    "severity": "warn",
+    "check": "mclock-forces-sleep",
+    "osd": 2,
+    "key": "osd_recovery_sleep",
+    "declared": "0.100000",
+    "used": "0.000000",
+    "source": "override",
+    "message": "mClock is in use and sets this sleep to 0, so the mon value has no effect"
+  },
+  {
+    "severity": "info",
+    "check": "outside-mon",
+    "osd": 0,
+    "key": "osd_backfill_retry_interval",
+    "used": "5.000000",
+    "source": "file",
+    "message": "set in a local ceph.conf (with Rook: the rook-config-override ConfigMap). \"ceph config dump\" does not show it"
+  },
+  {
+    "severity": "info",
+    "check": "outside-mon",
+    "osd": 0,
+    "key": "osd_client_op_priority",
+    "used": "63",
+    "source": "file",
+    "message": "set in a local ceph.conf (with Rook: the rook-config-override ConfigMap). \"ceph config dump\" does not show it"
+  },
+  {
+    "severity": "info",
+    "check": "outside-mon",
+    "osd": 0,
+    "key": "osd_recovery_op_priority",
+    "used": "32",
+    "source": "file",
+    "message": "set in a local ceph.conf (with Rook: the rook-config-override ConfigMap). \"ceph config dump\" does not show it"
+  },
+  {
+    "severity": "info",
+    "check": "mclock-ignores",
+    "osd": 0,
+    "key": "osd_recovery_max_active",
+    "declared": "1",
+    "used": "1",
+    "message": "mClock is in use and osd_mclock_override_recovery_settings is false, so mClock manages this option"
+  },
+  {
+    "severity": "info",
+    "check": "outside-mon",
+    "osd": 1,
+    "key": "osd_backfill_retry_interval",
+    "used": "5.000000",
+    "source": "file",
+    "message": "set in a local ceph.conf (with Rook: the rook-config-override ConfigMap). \"ceph config dump\" does not show it"
+  },
+  {
+    "severity": "info",
+    "check": "outside-mon",
+    "osd": 1,
+    "key": "osd_client_op_priority",
+    "used": "63",
+    "source": "file",
+    "message": "set in a local ceph.conf (with Rook: the rook-config-override ConfigMap). \"ceph config dump\" does not show it"
+  },
+  {
+    "severity": "info",
+    "check": "outside-mon",
+    "osd": 1,
+    "key": "osd_recovery_op_priority",
+    "used": "32",
+    "source": "file",
+    "message": "set in a local ceph.conf (with Rook: the rook-config-override ConfigMap). \"ceph config dump\" does not show it"
+  },
+  {
+    "severity": "info",
+    "check": "mclock-ignores",
+    "osd": 1,
+    "key": "osd_recovery_max_active",
+    "declared": "1",
+    "used": "1",
+    "message": "mClock is in use and osd_mclock_override_recovery_settings is false, so mClock manages this option"
+  },
+  {
+    "severity": "info",
+    "check": "outside-mon",
+    "osd": 2,
+    "key": "osd_backfill_retry_interval",
+    "used": "5.000000",
+    "source": "file",
+    "message": "set in a local ceph.conf (with Rook: the rook-config-override ConfigMap). \"ceph config dump\" does not show it"
+  },
+  {
+    "severity": "info",
+    "check": "outside-mon",
+    "osd": 2,
+    "key": "osd_client_op_priority",
+    "used": "63",
+    "source": "file",
+    "message": "set in a local ceph.conf (with Rook: the rook-config-override ConfigMap). \"ceph config dump\" does not show it"
+  },
+  {
+    "severity": "info",
+    "check": "outside-mon",
+    "osd": 2,
+    "key": "osd_recovery_op_priority",
+    "used": "32",
+    "source": "file",
+    "message": "set in a local ceph.conf (with Rook: the rook-config-override ConfigMap). \"ceph config dump\" does not show it"
+  },
+  {
+    "severity": "info",
+    "check": "mclock-ignores",
+    "osd": 2,
+    "key": "osd_recovery_max_active",
+    "declared": "1",
+    "used": "1",
+    "message": "mClock is in use and osd_mclock_override_recovery_settings is false, so mClock manages this option"
+  }
+]
