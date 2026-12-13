@@ -1,10 +1,9 @@
 \documentclass[10pt,twocolumn]{article}
 \usepackage[margin=0.75in]{geometry}
-\usepackage{booktabs,xcolor,url,enumitem}
+\usepackage{booktabs,url,enumitem}
 \makeatletter\g@addto@macro{\UrlBreaks}{\do\-}\makeatother
 \usepackage[T1]{fontenc}
 \setlist{nosep,leftmargin=1.2em}
-\newcommand{\todo}[1]{\textcolor{blue}{[#1]}}
 \title{Configuration Drift in Ceph:\\
 Declared and Effective Recovery Settings}
 \author{Jiho Lee\\
@@ -541,12 +540,17 @@ these failures occur on other clusters.
 
 \section{Related work}
 \paragraph{Ceph and mClock.}
-Gulati et al. designed mClock for virtual machine I/O and
-described dmClock for several servers~\cite{mclock}. Ceph runs
-mClock separately in each OSD~\cite{cephosdref}. The Ceph
-project compared mClock profiles and WPQ during recovery. It set
-capacity by hand after a 300~s test and used enterprise NVMe
-drives and hard disks on one host~\cite{cephqos}. Later tests
+Gulati et al. designed mClock for virtual machine I/O.
+They presented dmClock as a distributed version of mClock for
+storage across several servers~\cite{mclock}. Ceph runs
+mClock separately in each OSD~\cite{cephosdref}. Ceph researchers
+compared mClock profiles and WPQ during recovery~\cite{cephqos}.
+They used Intel DC P3700 NVMe SSDs and Seagate 7200~rpm hard disks.
+For the baseline, they ran CBT for 300~s with 4~KiB random writes
+at a queue depth of 64. They used this baseline to set the capacity
+options by hand. In all mClock runs and one WPQ run, they set
+\path{osd_max_backfills} and \path{osd_recovery_max_active}
+to 1000. Later tests
 added snapshot trimming and scrubbing~\cite{cephq1,cephq2}.
 A Red Hat report describes a drop in client service with mClock
 on a cluster with 192 OSDs~\cite{rhbz2126559}. In our tests with
@@ -621,10 +625,6 @@ Mytkowicz et al. show how details of the setup change an
 experimental result~\cite{wrongdata}. We varied the order of
 removal explicitly in stage~V. We kept the other stages in a
 fixed order.
-
-\todo{Check the page numbers for Gulati et al., the second half
-of Dean and Barroso, sections 5 to 9 of Aghayev et al., and
-the charts in the Ceph comparison of mClock and WPQ.}
 
 \section{Conclusion}
 In Ceph 20.2.4 and 20.2.5 the order of two deletions determined
@@ -1076,11 +1076,12 @@ it did in stage~M.
 \subsection{Stages H and J}
 In stage~H we compared \texttt{none} and \texttt{kyber} twice
 each with backfill and twice each without it. We used three
-copies for the baseline. Each measurement lasted 180~s and
-included time after repair in the backfill runs. We use these
-runs only to describe this mixed window.
-\todo{Check how much of the stage~H window overlapped backfill.
-Draft 8 gives about 120~s. The stage summary gives about 140~s.}
+copies for the baseline. Each measurement lasted 180~s.
+In the four repair runs, backfill covered about 120 to 140~s
+of that time, depending on the run. We estimated the overlap
+from the PG status log and the time fio finished each run.
+The log records a sample every 13 to 14~s. We use these runs
+only to describe this mixed window.
 
 \begin{table}[htbp]
 \centering\footnotesize
@@ -1266,9 +1267,13 @@ them off and raised the OSD memory target from 1 to 4~GiB.
 Table~\ref{tab:controls} gives the backfill results. The baseline
 read p99 ranged from 87 to 152~ms at night. It fell to 5.7~ms
 at noon in stage~P. We do not know why it changed.
-\todo{Resolve the timing of the K-6 abort. The crash inventory
-places it during measurement. The fio timestamps in Draft 8
-place it 35~s before measurement.}
+
+The crash inventory counts 30~s from the start of K-6, when we
+raised the pool size at 03:48:31, to the abort at 03:49:01.
+fio started its 15~s warm-up at 03:48:45, so the abort fell
+1~s into the planned 120~s measurement window. Client I/O
+stalled, so fio measured from 03:49:36 to 03:51:43, starting
+35~s after the abort (127~s measured, 178~s elapsed).
 
 \begin{table}[htbp]
 \centering\footnotesize
