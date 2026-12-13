@@ -10,7 +10,7 @@ A Measurement on a Small Ceph Cluster with Consumer NVMe Drives}
 \author{Jiho Lee\\
 \small Department of Computer Engineering, Tech University of Korea\\
 \small Siheung, Republic of Korea}
-\date{Draft 8, 12 December 2026. Not peer reviewed. We report stages A to P, and R to V.}
+\date{Draft 8, 13 December 2026. Not peer reviewed. We report stages A to P, and R to V.}
 \usepackage{graphicx}
 \begin{document}
 \raggedbottom
@@ -28,10 +28,10 @@ latency rose from 9~ms to at least 1.3~s. We did not establish
 the cause of starvation. One OSD aborted 18 times under the
 raised limits.
 
-No OSD aborted in 24 measured backfills with one backfill per OSD.
-In 13 runs without a recovery class limit, the client
-reached 68 to 100\% of its target over 120~s. In three night runs
-with different recovery settings it reached 23 to 71\%.
+No OSD aborted in 27 measured backfills with one backfill per OSD.
+In 16 runs without a recovery class limit, the client
+reached 68 to 100\% of its target over 120~s. In stage~O it reached
+23 to 71\% in three night runs with different recovery settings.
 
 In stage~U we measured four whole backfills with one backfill per
 OSD. The mean rate met the target in all four runs.
@@ -126,7 +126,7 @@ tenth of its target with either scheduler.
 
 With one backfill per OSD and no recovery class limit, the client
 reached 23 to 71\% of its target in stage~O.
-It reached 68 to 100\% in 13 runs with different recovery settings
+It reached 68 to 100\% in 16 runs with different recovery settings
 in stages R to T. These measurements cover 120~s each. When we
 measured whole backfills, the mean rate hid long stretches below
 half the target. A limit on the recovery class shortened these
@@ -631,9 +631,11 @@ of each OSD before each run and 70~s into the load.
 In stages S and T each OSD also reports 1 for
 \texttt{osd\_recovery\_max\_single\_start}.
 
-In stage~T we run the baseline and three more backfills by day.
+In stage~T we run the baseline and three backfills from 16:08 to
+16:49 on 12 December. We repeat them from 03:00 to 03:41 on
+13 December 2026.
 We keep one backfill per OSD and no recovery class limit.
-We do not restart the OSDs between stages S and T.
+We do not restart the OSDs between stage~S and the daytime runs of stage~T.
 
 In stage~U we keep one backfill per OSD and run the base load
 throughout the repair. We start fio 30~s before backfill and stop
@@ -1085,11 +1087,12 @@ error. We did not measure device completions during the retries.
 We do not know why submission failed or whether the other aborts
 followed the same sequence.
 
-In stages R to U on 11 and 12 December we measured 24 backfills
+In stages R to U from 11 to 13 December we measured 27 backfills
 with one backfill per OSD. We counted 11 in stage~R, six in S,
-three in T, and four in U. We excluded the pool size increases
+six in T, and four in U. We excluded the pool size increases
 before planned restarts.
-No OSD aborted or restarted during these 24 backfills.
+No OSD aborted or restarted during these 27 backfills.
+We found no new crash record after the night runs of stage~T.
 The cluster reported slow BlueStore operations on OSD~B after
 stage~R. We observed starvation in runs with no abort. We cannot rule
 out a common cause of starvation and aborts.
@@ -1103,15 +1106,21 @@ We set \texttt{osd\_max\_backfills} to 1 and
 The client reached 71\%, 66\%, and 23\% of its target.
 
 In stages R to T each OSD reported 1 for both settings with the
-override option off. The ``day'' group in the run summary covers 13
-runs without a recovery class limit. We include R-A1 to
-R-A5, R-D1, S-A1, S-D1 to S-D3, and T-1 to T-3. Stage~R ran from
-evening into the night. We ran stages S and T in the afternoon.
+override option off. We ran 16 backfills without a recovery class
+limit. We include R-A1 to R-A5, R-D1, S-A1, S-D1 to S-D3, and both
+sets of T-1 to T-3. Stage~R ran from evening into the night.
+We ran stage~S and the first set of stage~T in the afternoon.
 We cannot separate the settings from the time of day or the restarts.
 
-In these 13 runs the client reached 68 to 100\% of its target
-over 120~s. Only T-2 reached the target. The read p99 ranged from
-19 to 146~ms and the backfills took 457 to 584~s.
+In these 16 runs the client reached 68 to 100\% of its target
+over 120~s. The client met its target in T-2 by day.
+In T-1 at night its share rounded to 100\%.
+The read p99 ranged from 19 to 146~ms and the backfills took 457 to 584~s.
+
+In stage~T the client reached 79 to 100\% of its target.
+The six backfills took 460 to 552~s. On average, backfill was no
+faster at night. After the night runs we confirmed that cleanup
+restored the pool size, scrub flags, profile, and recovery limit.
 
 \emph{A limit on the recovery class.} In part~B of stage~R we set the profile
 to \texttt{custom} and limited background recovery to 0.1 of the OSD
@@ -1129,8 +1138,9 @@ The client reached 80\% and 75\% of its target.
 \centering\small
 \caption{Base load during the rebuild of the third copy. Parentheses
 give run counts. Time runs until all PGs are clean. Done gives the
-share of the target rate over 120~s. Read p99 is in ms. The 13 runs
-in stages R to T include the runs after restart. ``Removed'' means we
+share of the target rate over 120~s. Read p99 is in ms. The 16 runs
+in stages R to T include the runs after restart and all six runs
+of stage~T. ``Removed'' means we
 deleted the profile from the configuration database before we
 deleted the limit.}\label{tab:limits}
 \footnotesize\setlength{\tabcolsep}{2pt}
@@ -1144,11 +1154,20 @@ N2 (2) & 0.1 & 523, 545 & 80\%, 75\% & 156, 171 \\
 \midrule
 \multicolumn{5}{@{}l}{One backfill per OSD} \\
 O (3) & None & 368 to 407 & 23 to 71\% & 135 to 535 \\
-R to T (13) & None & 457 to 584 & 68 to 100\% & 19 to 146 \\
+R to T (16) & None & 457 to 584 & 68 to 100\% & 19 to 146 \\
 R-B (3) & 0.1 & 1619 to 1735 & 100\% & 12 to 13 \\
 S-B1 & 0.1 & 1620 & 100\% & 14 \\
 R-C (2) & Removed & 1588, 1776 & 100\% & 12, 12 \\
 S-C1 & Removed & 1599 & 100\% & 13 \\
+\midrule
+\multicolumn{5}{@{}l}{Stage~T by time of day} \\
+T-1 day & None & 532 & 84\% & 117 \\
+T-2 day & None & 511 & 100\% & 19 \\
+T-3 day & None & 460 & 83\% & 78 \\
+\addlinespace
+T-1 night & None & 469 & 100\% & 45 \\
+T-2 night & None & 552 & 82\% & 124 \\
+T-3 night & None & 509 & 79\% & 128 \\
 \bottomrule
 \end{tabular*}
 \end{table}
@@ -1430,6 +1449,8 @@ have baselines with three copies. The cluster also serves other work.
 The baseline at night differed from the daytime baseline.
 \item Stage~O and stages R to U all allow one backfill per OSD.
 Stage~O differs in the active recovery setting and the override option.
+After the night runs of stage~T, \texttt{ceph health} reported
+\texttt{BLUESTORE\_SLOW\_OP\_ALERT} for \texttt{osd.1}.
 \item Each abort fell in a backfill of the test pool or in the setup
 of one. An abort is a possible outcome of raising the limits.
 Tables~\ref{tab:knobs} and~\ref{tab:where} describe runs without an
@@ -1454,9 +1475,10 @@ had the longest mean wait for the drive in BlueStore.
 We did not establish the cause of starvation.
 
 With one backfill per OSD and no recovery class limit, we measured
-13 runs for 120~s each. The client reached 68 to 100\% of its target.
+16 runs for 120~s each in stages R to T. The client reached 68 to
+100\% of its target.
 In stage~O it reached 23 to 71\% under different recovery settings
-at night. No OSD aborted in 24 measured backfills in stages R to U.
+at night. No OSD aborted in 27 measured backfills in stages R to U.
 
 In stage~U we measured four whole backfills with one backfill per
 OSD. The mean rate met the target in all four because fio caught
