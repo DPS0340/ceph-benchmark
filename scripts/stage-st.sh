@@ -8,6 +8,8 @@
 #         Each run saves "ceph tell osd.N dump_op_pq_state" before the backfill and 70 s into the load.
 # PART=T  Stage R gave other values than stage O for the same limits. T repeats part A of stage R at
 #         night: 1 baseline and 3 runs with the default limits, with no restart before.
+# PART=X  Effect of osd_recovery_max_single_start: the ConfigMap gives 1, the mon database declares 100.
+#         6 runs that alternate 1 and 100 (set with "ceph tell ... config set", removed at the end).
 # START_AT=HH:MM waits until that time. WAIT_FOR=<log file> waits until that file has the line DONE.
 # Usage: KUBE_CONTEXT=<ctx> PART=S|T [START_AT=HH:MM] [WAIT_FOR=<file>] ./stage-st.sh <output directory>
 KC="kubectl ${KUBE_CONTEXT:+--context $KUBE_CONTEXT}"; K="$KC -n rook-ceph"
@@ -17,9 +19,10 @@ log(){ echo "$(date +%T) $*" >> "$D/log"; }
 wait_clean(){ local t=0; while [ $t -lt "$1" ]; do s=$($T ceph pg stat 2>/dev/null); echo "$s" | grep -q -E "^[0-9]+ pgs: [0-9]+ active\+clean;" && return 0; sleep 10; t=$((t+10)); done; return 1; }
 restarts(){ for o in $OSD_IDS; do echo -n "osd.$o=$($K get pods -l "app=rook-ceph-osd,ceph-osd-id=$o" -o jsonpath='{.items[0].status.containerStatuses[0].restartCount}' 2>/dev/null) "; done; }
 rm_custom(){ $T ceph config rm osd osd_mclock_profile >/dev/null 2>&1; $T ceph config rm osd osd_mclock_scheduler_background_recovery_lim >/dev/null 2>&1; }
-effective(){ for o in $OSD_IDS; do echo "osd.$o $(for k in osd_op_queue osd_mclock_profile osd_max_backfills osd_recovery_max_active osd_mclock_override_recovery_settings osd_mclock_scheduler_background_recovery_lim osd_mclock_max_capacity_iops_ssd; do $T ceph tell osd.$o config get $k 2>/dev/null | tr -d '\n {}'; echo -n ' '; done)"; done > "$D/$1-effective.txt"; }
+effective(){ for o in $OSD_IDS; do echo "osd.$o $(for k in osd_op_queue osd_mclock_profile osd_max_backfills osd_recovery_max_active osd_mclock_override_recovery_settings osd_mclock_scheduler_background_recovery_lim osd_mclock_max_capacity_iops_ssd osd_recovery_max_single_start; do $T ceph tell osd.$o config get $k 2>/dev/null | tr -d '\n {}'; echo -n ' '; done)"; done > "$D/$1-effective.txt"; }
 cleanup(){
   $K exec bench-fio -- pkill fio >/dev/null 2>&1; rm_custom
+  [ "$PART" = X ] && for o in $OSD_IDS; do $T ceph tell osd.$o config unset osd_recovery_max_single_start >/dev/null 2>&1; done
   wait_clean 7200; $T ceph osd pool set $POOL size 2 >/dev/null 2>&1
   $T ceph osd unset noscrub >/dev/null 2>&1; $T ceph osd unset nodeep-scrub >/dev/null 2>&1
   sleep 60; effective cleanup; log "cleanup: custom profile removed, pool size 2, scrub flags cleared, restarts $(restarts). $(head -1 "$D/cleanup-effective.txt")"; echo DONE >> "$D/log"; }
@@ -66,6 +69,9 @@ if [ "$PART" = S ]; then
   run S-C1-after-removal yes
   restart_all || exit 1
   for i in 1 2 3; do run S-D$i-after-restart yes; done
+elif [ "$PART" = X ]; then
+  setss(){ for o in $OSD_IDS; do $T ceph tell osd.$o config set osd_recovery_max_single_start $1 >/dev/null 2>&1; done; log "max_single_start set to $1"; }
+  for i in 1 2 3; do setss 1; run X-$i-ss1 yes; setss 100; run X-$i-ss100 yes; done
 else
   run T-0-base no
   for i in 1 2 3; do run T-$i-default yes; done

@@ -1,0 +1,28 @@
+Stage X, 13 December 2026, 13:00 to 14:12 KST. Script: scripts/stage-st.sh with PART=X.
+Question: what does the declared osd_recovery_max_single_start of 100 change? The OSDs use 1 (from the
+Rook ConfigMap). The mon database declares 100. For runs with 100 we set the value at run time with
+"ceph tell osd.N config set" on all three OSDs. The cleanup removed it. Every OSD reported 1 after cleanup.
+Method of stage R and T: backfill of the third copy of pool bench-mclock (size 2 to 3), base load
+fio randrw 70/30, 4 KiB, iodepth 32, target 1400 reads/s and 600 writes/s, 15 s ramp, 120 s measured.
+mClock profile balanced, osd_max_backfills 1, osd_recovery_max_active 1. Order: 1, 100, 1, 100, 1, 100.
+
+run          single_start  reads/s  share of 1400  read p99  backfill to all clean
+X-1-ss1       1            1398     100%            43.8 ms  459 s
+X-1-ss100   100            1111      79%           105.4 ms  532 s
+X-2-ss1       1            1122      80%           112.7 ms  511 s
+X-2-ss100   100            1058      76%           129.5 ms  500 s
+X-3-ss1       1            1299      93%            73.9 ms  552 s
+X-3-ss100   100            1086      78%           119.0 ms  576 s
+mean of 1                  1273      91%                     507 s
+mean of 100                1085      78%                     536 s
+
+In each of the three pairs the run with 100 gave fewer reads per second than the run with 1 before it.
+The backfill was not faster with 100. The runs always went in the order 1 then 100, so the order and the
+drift between runs (stage T gave 79% to 100% with the same settings) are not separated. Three pairs only.
+
+osd.1: no restart, no new crash. BlueStore slow-operation lines in the osd.1 log at 13:41:41 KST
+(_txc_committed_kv 5.6 s, in X-2-ss100) and at 14:01:26 KST (up to 8.5 s for _do_readv and
+_txc_committed_kv, 17 s after the begin of X-3-ss100). No such line in a run with 1.
+After cleanup: 249 active+clean, pool size 2, flags sortbitwise, recovery_deletes, purged_snapdirs,
+pglog_hardlimit only, restarts 0 on all OSDs, both guest VMs running. The BLUESTORE_SLOW_OP_ALERT for one OSD
+is still raised.
