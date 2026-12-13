@@ -52,6 +52,8 @@ OSD가 수백 개이면 명령도 수백 번 실행합니다. 걱정되면 한�
 
 ## 보내 줄 것
 
+아래 내용을 optional.int@kakao.com으로 보내 주세요.
+
 - `drift.json`
 - 다음 질문의 답 (모르면 비워 두세요)
   - Ceph 버전 (`ceph versions`의 OSD 줄)
