@@ -26,3 +26,29 @@ _txc_committed_kv, 17 s after the begin of X-3-ss100). No such line in a run wit
 After cleanup: 249 active+clean, pool size 2, flags sortbitwise, recovery_deletes, purged_snapdirs,
 pglog_hardlimit only, restarts 0 on all OSDs, both guest VMs running. The BLUESTORE_SLOW_OP_ALERT for one OSD
 is still raised.
+
+Stage X2, 13 December 2026, 14:21 to 15:54 KST. Same method. Balanced order 100, 1, 1, 100, 100, 1, 1, 100.
+
+run           single_start  reads/s  share  read p99  backfill
+X2-1-ss100    100           1107     79%     98.0 ms  469 s
+X2-2-ss1        1           1126     80%     95.9 ms  469 s
+X2-3-ss1        1           1400    100%     56.4 ms  501 s
+X2-4-ss100    100           1084     77%    104.3 ms  460 s
+X2-5-ss100    100           1174     84%     95.9 ms  502 s
+X2-6-ss1        1           1092     78%     84.4 ms  469 s
+X2-7-ss1        1           1357     97%     45.9 ms  532 s
+X2-8-ss100    100           1354     97%     20.3 ms  563 s
+mean of 1 (X2)              1244     89%               493 s
+mean of 100 (X2)            1180     84%               499 s
+
+X and X2 together, 7 runs each:
+mean of 1                   1256     90%               499 s
+mean of 100                 1139     81%               515 s
+Difference of the read means 117 reads/s. Exact two-sided permutation test over all 3432 splits: p = 0.10.
+The sign is the same as in X, but the difference is not significant at 5%, and it is smaller in the
+balanced order (64 reads/s) than in the fixed order of X (188 reads/s). The backfill time does not differ.
+
+osd.1 slow BlueStore operations in X2: 12 lines at 14:48:09 KST (X2-3, value 1, 110 s after begin) and
+12 lines at 15:11:19 KST (X2-5, value 100, 161 s after begin). So slow operations also occurred with 1.
+The pattern seen in X (only with 100) did not hold. No restart, no crash in X2.
+After cleanup: 249 active+clean, pool size 2, flags as before, all OSDs report 1, both guest VMs running.
