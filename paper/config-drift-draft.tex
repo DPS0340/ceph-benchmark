@@ -41,7 +41,9 @@ runs without a recovery class limit. We measured client service for
 We present \texttt{ceph-drift}, a read-only tool that compares the
 database, each running OSD, and queued requests. Its first run found
 a file override and a sleep setting that mClock forced to zero on
-every OSD.
+every OSD. In a preliminary test of recovery starts, the client
+averaged 1273 reads/s with the file value of 1 and 1085 reads/s
+with the declared value of 100.
 \end{abstract}
 
 \section{Introduction}
@@ -73,8 +75,9 @@ the evidence we needed to find them.
 \begin{table*}[t]
 \centering\small
 \caption{Where the settings diverged. The first two rows come
-from backfill experiments. The last two come from the first
-run of \texttt{ceph-drift} without load.}\label{tab:drift}
+from backfill experiments. The first run of \texttt{ceph-drift}
+found the last two cases without load. We then tested recovery
+starts during backfill.}\label{tab:drift}
 \setlength{\tabcolsep}{4pt}
 \begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lllp{6.3cm}@{}}
 \toprule
@@ -89,8 +92,8 @@ In 120~s windows the client reached 7 to 10\% of target with
 the old file and 68 to 100\% after two edits and a restart. \\
 \addlinespace
 Recovery starts & 100 & 1 from file &
-All three OSDs used the file. We lack a matched run with
-100 in use. \\
+In stage~X (preliminary), the client completed fewer reads
+per second with 100 than with 1 in all three pairs. \\
 \addlinespace
 Recovery sleep & 0.1~s & 0 from override &
 mClock canceled the pause. We tested both sleep values
@@ -290,11 +293,41 @@ backfill in two runs. The value stayed at 64. The client reached
 8\% of its target in one run and 76\% in the other. We excluded
 both from the results for one backfill.
 
-Stages S and T confirm that each OSD reported 1 for
-\path{osd_recovery_max_single_start}. We did not run a matched
-test with 100 in use. We have no separate estimate of the cost
-of this override. The earlier file settings give us a comparison
-under load.
+\paragraph{Stage X (preliminary).}
+On 13 December 2026 we ran six backfills using the method of
+stages R and T. We tested \path{osd_recovery_max_single_start}
+in the order 1, 100, 1, 100, 1, 100. The file supplied 1.
+We set 100 at run time on all three OSDs for alternate runs.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Preliminary results for stage~X. Each row gives the
+means for three runs. We set a target of 1400 reads/s.}\label{tab:stage-x}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Value & Reads/s & Share of target & Backfill (s) \\
+\midrule
+1   & 1273 & 91\% & 507 \\
+100 & 1085 & 78\% & 536 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+In each pair the client completed fewer reads per second
+with 100 than with 1. Backfill took longer on average with
+100 (Table~\ref{tab:stage-x}). On this cluster the file override
+of 1 masked the worse value, 100.
+
+We ran only three pairs in a fixed order. We cannot separate
+run order from variation between runs. In stage~T we kept the
+settings fixed, yet the read rate ranged
+from 79\% to 100\% of target.
+
+\texttt{osd.1} logged slow BlueStore operations twice, both
+times with 100. At 13:41:41~KST in X-2-ss100, one operation
+took 5.6~s. At 14:01:26~KST, 17~s after X-3-ss100 began,
+operations took up to 8.5~s. We found no such log entry
+with 1. No OSD restarted or crashed.
 
 \section{Old recovery settings still in use}\label{sec:old}
 We found two lines in the OSD configuration file.
@@ -394,11 +427,12 @@ NVMe error. We do not know why submission failed or whether
 the other aborts followed the same path.
 
 In 27 measured backfills with one backfill per OSD in stages
-R to U, we saw no abort or restart. Ceph did report slow
-BlueStore operations on \texttt{osd.1} after stage~R and after
-the night runs of stage~T. A slow operation alert does not
-establish that a daemon aborted. We lack comparable exposure
-times for an estimate of abort rates.
+R to U, we saw no abort or restart. We saw none in the six
+backfills of stage~X either. Ceph reported slow BlueStore
+operations on \texttt{osd.1} after stage~R, after the night
+runs of stage~T, and during stage~X. A slow operation alert
+does not establish that a daemon aborted. We lack comparable
+exposure times for an estimate of abort rates.
 
 \section{The ceph-drift tool}\label{sec:tool}
 \subsection{Collection and comparison}
@@ -516,6 +550,10 @@ from 79 to 100\% and backfill took 460 to 552~s. Night runs
 were no faster on average. A single slow run gives weak evidence
 of drift.
 
+In stage~X we tested 1 before 100 in all three pairs. We cannot
+tell how much the order affected the read rate. We therefore
+treat the result as preliminary.
+
 The measurement window also matters. With 64 backfills per OSD
 we observed the client for 61 to 70\% of each repair in the
 11 runs without an abort. With a recovery limit of 0.1 in part~B
@@ -572,7 +610,8 @@ if it detects a problem. These checks cover the declared value and
 service health. They do not compare the declared value with the
 value each process uses.
 In our cases, the operator declared the correct values, but the
-running OSD did not use them.
+running OSD did not use them. We compared those values on each OSD. In stage~X we also
+measured client service with each value during backfill.
 
 \paragraph{Declared state and reconciliation.}
 A Kubernetes object's \texttt{spec} describes its desired state.
@@ -691,8 +730,13 @@ configuration hid.
 The database also declared one backfill while a local file
 allowed 64. With the old file settings
 the client reached only 7 to 10\% of target in our 11 runs
-without an abort. Operators need both the source of each value
-and a check of the work it controls.
+without an abort.
+
+Drift does not always hurt the operator. In our preliminary
+stage~X tests, the client completed more reads per second
+with the file value of 1 than with the declared value of 100.
+Backfill also took less time on average with 1. Operators need
+both the source of each value and a check of the work it controls.
 
 \subsection*{Checklist for operators}
 \begin{enumerate}
@@ -722,8 +766,10 @@ The directory \path{tools/ceph-drift} contains the tool and tests.
 The first report is in \path{results/drift-20261213.txt}.
 The file \path{results/stage-v.txt} records the order tests and
 corrects the interpretation of \texttt{prev\_tag} in
-\path{results/stage-s-t.txt}. The crash inventory is in
-\path{results/osd1-aborts.txt}.
+\path{results/stage-s-t.txt}. The file \path{results/stage-x.txt}
+records the six runs and both reports of slow BlueStore
+operations in stage~X.
+The crash inventory is in \path{results/osd1-aborts.txt}.
 
 \section*{Acknowledgments}
 The author used an AI assistant (Claude) to write scripts, run
@@ -1436,7 +1482,7 @@ stage~R. The configuration file lacked a final newline and
 \texttt{osd.0} failed to start for about 20 minutes.
 
 \section{Recovery limits and removal tests}\label{sec:limits}
-\subsection{Stages N2, O, and R to T}
+\subsection{Stages N2, O, R to T, and X}
 Table~\ref{tab:limits} compares the early windows. The two
 valid N2 runs used \texttt{custom} and a recovery class limit
 of 0.1. In O we changed the counts at runtime. O-1, O-2, and
@@ -1488,11 +1534,16 @@ first set of T in the afternoon without restarting the OSDs
 between them. We repeated T at night. The 100\% in T-1 at
 night reflects rounding.
 
+In stage~X we kept the \texttt{balanced} profile and held
+\path{osd_max_backfills} and \path{osd_recovery_max_active}
+at 1. We measured reads for 120~s after a 15~s ramp.
+We report the read rate as a share of the read target alone.
+
 \begin{table*}[t]
 \centering\small
 \caption{Stages R, S, and T. We give client rates per second and latency in ms for each window.
 Time gives seconds to a clean pool. A blank time marks a baseline without backfill.
-In R-C and S-C we removed the profile first.}\label{tab:runs}
+In R-C and S-C we removed the profile first. Table~\ref{tab:stage-x} gives the means for stage~X.}\label{tab:runs}
 \begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llrrrrrrrrr@{}}
 \toprule
 & & & \multicolumn{4}{c}{Reads} & \multicolumn{3}{c}{Writes} & \\
@@ -1590,7 +1641,8 @@ without the limit. With the limit it lasted 9 and 10~s.
 The repair took 554 and 708~s without the limit and 1868 and
 2076~s with it. The 27 repairs in the abort comparison comprise
 11 in R, six in S, six in T, and four in U. We exclude pool
-size increases before planned restarts.
+size increases before planned restarts. We report the six
+repairs in stage~X separately.
 
 \subsection{Stage V}
 We counted class~0 requests across all six dumps per probe
