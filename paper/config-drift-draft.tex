@@ -1,6 +1,8 @@
 \documentclass[10pt,twocolumn]{article}
 \usepackage[margin=0.75in]{geometry}
 \usepackage{booktabs,url,enumitem}
+\usepackage{xcolor}
+\newcommand{\pending}[1]{\textcolor{red}{[#1]}}
 \makeatletter\g@addto@macro{\UrlBreaks}{\do\-}\makeatother
 \usepackage[T1]{fontenc}
 \setlist{nosep,leftmargin=1.2em}
@@ -113,7 +115,7 @@ Clients use the same drives. A limit that stays in force prolongs
 the repair. A local setting that lets more repairs run at once
 can leave little service for clients. We measure both outcomes.
 
-We make four contributions.
+We make five contributions.
 \begin{itemize}
 \item We trace drift to local files, mClock overrides, and a
 scheduler that kept a removed limit. We identify which effects
@@ -126,6 +128,7 @@ cluster. It checks queued requests as well as option values.
 \item We rebuild a copy of one test pool without changing the copy
 count of other pools. We measure client service in short windows
 and throughout whole backfills.
+\item We survey \pending{N} clusters for configuration drift.
 \end{itemize}
 
 \section{Background}
@@ -626,6 +629,76 @@ queued recovery requests at the time of the read. A run without load
 cannot rule out a stale limit. To check a removal, sample the
 queues during backfill and time the repair.
 
+\section{Field survey}\label{sec:survey}
+Section~\ref{sec:tool} shows drift on our test cluster.
+How common is the same drift on clusters that other operators run?
+
+\subsection{Method}
+\paragraph{Recruitment.}
+On 13 December 2026, we posted a request for volunteers in a public
+channel. We included a guide in Korean at
+\path{tools/ceph-drift/SHARE.ko.md}.
+Operators ran \texttt{ceph-drift} v0.1.0 once per cluster.
+They used the release binary or built the tool with \texttt{go build}.
+They sent us the JSON output by email.
+
+The tool only reads cluster state. It runs \texttt{ceph config dump},
+\texttt{ceph osd ls}, and \texttt{ceph versions}.
+For each OSD it runs \texttt{ceph config show osd.N}.
+It also runs \path{dump_op_pq_state} on each OSD unless the
+operator uses \texttt{-no-pq}.
+
+\paragraph{Questions for operators.}
+We asked which Ceph version and mClock profile each cluster ran.
+We asked how operators deployed Ceph (Rook, cephadm, packages,
+or another method). We asked how many OSDs each cluster had
+and what storage media the OSDs used. We asked whether operators
+had changed any recovery or QoS settings in the past year.
+We also asked whether Ceph was backfilling when they ran the tool.
+
+\paragraph{Anonymization.}
+We call the clusters A, B, and C. Cluster~A is our test cluster.
+Operators masked addresses before sending their reports.
+We publish no company names, host names, or addresses.
+We keep raw reports out of the public repository.
+
+\paragraph{Analysis.}
+The script \path{scripts/survey.py} counts findings by severity
+for each cluster. It also counts how many clusters trigger each
+check and how many have a finding for each key. For each check
+or key, the script counts a cluster only once, even if several
+OSDs report it. We count a cluster as drifted if the tool reports
+at least one warning or error.
+
+\subsection{Limits}
+We rely on a self-selected group of volunteers. Operators who
+answer a public request likely pay close attention to configuration.
+We expect no load during most runs, so the queue check sees few
+requests. One run per cluster gives us only a snapshot.
+
+\subsection{Results}
+The survey covers \pending{N} clusters (Table~\ref{tab:survey}).
+The tool reports at least one warning or error on \pending{M of N}
+clusters.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Findings by cluster and severity.}\label{tab:survey}
+\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lllrrrr@{}}
+\toprule
+Cluster & Version & Deployment & OSDs & Errors & Warnings & Notes \\
+\midrule
+A & 20.2.4 & Rook & 3 & 0 & 6 & 12 \\
+B & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} \\
+C & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\pending{Number of clusters that triggered each check.}
+\pending{Most common key and check.}
+
 \section{Discussion}
 \subsection{What transfers to another cluster}
 The most useful test in this study held the final configuration
@@ -643,6 +716,8 @@ of that value explains the disagreement. Comparing new capacity
 measurements with the stored estimate asks a separate question
 about calibration. To find a past abort we needed crash records.
 Each check covers a gap that the others leave open.
+In Section~\ref{sec:survey} we ask how often these checks flag
+drift on other clusters.
 
 \subsection{What the timing tells us}
 We have one cluster, with one second-hand drive of each model.
@@ -875,6 +950,8 @@ We provide the measurements and code at
 \url{https://github.com/DPS0340/ceph-benchmark}.
 The directory \path{tools/ceph-drift} contains the tool and tests.
 The first report is in \path{results/drift-20261213.txt}.
+We provide the survey script at \path{scripts/survey.py}, but
+we do not publish raw reports from other operators.
 The planted drift tests used the scripts \path{scripts/eval-drift-*.sh}.
 Their summary is in \path{results/eval-drift-1.txt}, and the
 reports are in the directories \path{results/eval-drift-*}.
