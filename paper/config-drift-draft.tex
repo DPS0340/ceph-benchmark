@@ -41,7 +41,9 @@ runs without a recovery class limit. We measured client service for
 We present \texttt{ceph-drift}, a read-only tool that compares the
 database, each running OSD, and queued requests. Its first run found
 a file override and a sleep setting that mClock forced to zero on
-every OSD. For recovery starts, we tested each value seven
+every OSD. The tool detected all 15 cases in which planted drift
+persisted and raised no false alarms in 12 controls.
+For recovery starts, we tested each value seven
 times across stages~X and~X2. The client averaged 1256 reads/s
 with the file value of 1 and 1139 reads/s with the declared
 value of 100. The difference was not significant at 5\%
@@ -518,17 +520,109 @@ gave 1. The tool flagged who controlled the setting because
 mClock managed it with the override option off. We count this
 as a note even though the numbers agree.
 
+\subsection{Planted drift}\label{sec:eval}
+On 13 December 2026 we tested \texttt{ceph-drift} on the same
+three OSDs. They ran Ceph 20.2.4 with the \texttt{balanced}
+mClock profile. We planted one change at a time, ran the tool,
+and removed the change. We ran three rounds per case.
+We compared each report with the 18 findings from the first run.
+We counted a detection only when the tool reported the planted
+key with the expected check. We counted any other new finding
+as a false alarm.
+
+\begin{table}[t]
+\centering\footnotesize
+\caption{Planted drift and controls. We count reports without load
+and probes during backfill (C3 and F8). Each probe covers both
+reads. For controls we count cases with no new findings.
+Ceph removed the entries in F5 and F6 before the check.}\label{tab:eval}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lllr@{}}
+\toprule
+Case & Change & Expected check & Matches \\
+\midrule
+C1 & No change & None & 3 of 3 \\
+C2 & Mon matches OSD & None & 3 of 3 \\
+C3 & Limit first & None & 6 of 6 \\
+\midrule
+F2 & Runtime only & \texttt{runtime-only} & 3 of 3 \\
+F3 & Runtime over mon & \texttt{local-overrides-mon} & 3 of 3 \\
+F4 & No restart & \texttt{mon-not-applied} & 3 of 3 \\
+F8 & Profile first & \texttt{stale-scheduler-limit} & 6 of 6 \\
+\midrule
+F5 & Backfill count & \texttt{mclock-ignores} & No test \\
+F6 & Client reservation & \texttt{qos-key-ignored} & No test \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Without load we ran \texttt{ceph-drift -no-pq}. In C1 we
+changed nothing. For C2, F2, and F3 we changed
+\path{osd_op_complaint_time} on \texttt{osd.0}. In C2 we set
+the mon value to 30, which the OSD already used. In F2 we set
+only the runtime value to 31 with \texttt{ceph tell osd.0 config set}.
+In F3 we set 32 in the database and 31 at runtime. In F4 we
+set \path{osd_op_num_shards_hdd} to 6 in the database for
+\texttt{osd.0}. This option needs a restart. We left the OSD
+running.
+
+In F5 we set \path{osd_max_backfills} to 3 for \texttt{osd.0}
+and then for the \texttt{osd} section. In F6 we set
+\path{osd_mclock_scheduler_client_res} to 0.5 for \texttt{osd.0}
+and then to 0.4 for the \texttt{osd} section. Across both keys
+we made three attempts on \texttt{osd.0} and six on \texttt{osd}.
+In all nine attempts \texttt{ceph config set} returned 0.
+Five seconds later \texttt{ceph config dump} showed no entry
+for the key. Ceph removed each value without a message.
+In F5 the change to the \texttt{osd} section also erased the
+existing value of 1. We restored it.
+
+We excluded F5 and F6 from the totals. Ceph left no drift
+for either check to detect.
+Both checks still flag values that persist in a file.
+For example, \texttt{mclock-ignores} flagged
+\path{osd_recovery_max_active} in the first run.
+
+For backfill we followed stage~V. We ran C3 and then F8 in
+each of three rounds. We set the profile to \texttt{custom}
+and the recovery limit to 0.1, then removed both settings.
+In C3 we removed the limit first. In F8 we removed the profile
+first, so the scheduler kept the limit. For each probe we
+raised the size of \texttt{bench-mclock} from 2 to 3. We ran
+\texttt{ceph-drift} with the full queue check at 30 and 60~s.
+We then set the size back to 2.
+
+The tool reported no error in the 12 reads across six C3
+probes. It found the stale limit in all six F8 probes.
+The F8 results for individual OSDs cover three probes.
+Each probe included two reads on each of three OSDs.
+The tool reported the error in 9 of 18 OSD reads.
+Each error showed limit tags on seven queued requests.
+Different OSDs showed the error from one read to the next.
+
+The tool detected all four kinds of drift that persisted
+(15 of 15 cases) and raised no false alarms in 12 controls
+(Table~\ref{tab:eval}). We tested one cluster and one example
+key per check. We knew which keys we had changed.
+After the probes we restarted each OSD once. The pool size
+already stood at 3 for the final probe, so no backfill ran.
+That probe did not test the effect of the restarts.
+
 \subsection{What a clean report leaves open}
 The tool does not resolve host or device class masks. It skips
 the check for an unapplied database value when a relevant mask
 exists. It also skips absent options that support runtime changes
 because some options do not apply to an OSD.
+The tool cannot recover a declared value if Ceph removes the
+key before the tool reads the database (Section~\ref{sec:eval}).
 
 The queue parser and built-in profile limits target Ceph 18 to
 20. Ceph 21 changed the dump format. The parser finds no requests
 in that format. The queue check also runs only when the tool
 obtains a dump. The option \texttt{-no-pq} skips it. Even a
-successful read can find an empty queue. A run without load
+successful read can find an empty queue. The tool can detect
+a stale recovery limit on an OSD only when that OSD holds
+queued recovery requests at the time of the read. A run without load
 cannot rule out a stale limit. To check a removal, sample the
 queues during backfill and time the repair.
 
@@ -751,6 +845,10 @@ but the difference fell within the variation between runs.
 Backfill time did not differ. In our tests, the override had
 little or no performance cost.
 
+Across four checks, \texttt{ceph-drift} detected all 15 cases
+in which planted drift persisted and raised no false alarms
+in 12 controls.
+
 \subsection*{Checklist for operators}
 \begin{enumerate}
 \item Compare \texttt{ceph config dump} with \texttt{ceph config
@@ -777,6 +875,9 @@ We provide the measurements and code at
 \url{https://github.com/DPS0340/ceph-benchmark}.
 The directory \path{tools/ceph-drift} contains the tool and tests.
 The first report is in \path{results/drift-20261213.txt}.
+The planted drift tests used the scripts \path{scripts/eval-drift-*.sh}.
+Their summary is in \path{results/eval-drift-1.txt}, and the
+reports are in the directories \path{results/eval-drift-*}.
 The file \path{results/stage-v.txt} records the order tests and
 corrects the interpretation of \texttt{prev\_tag} in
 \path{results/stage-s-t.txt}. The file \path{results/stage-x.txt}
