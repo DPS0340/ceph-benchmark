@@ -1,0 +1,7 @@
+[{"name":"osd_max_backfills","value":"1","source":"file"},
+ {"name":"osd_recovery_op_priority","value":"32","source":"file"},
+ {"name":"osd_heartbeat_grace","value":"30","source":"override"},
+ {"name":"osd_recovery_sleep","value":"0.000000","source":"override"},
+ {"name":"daemonize","value":"false","source":"override"},
+ {"name":"osd_mclock_profile","value":"balanced","source":"default"},
+ {"name":"osd_mclock_scheduler_background_recovery_lim","value":"0.000000","source":"default"}]

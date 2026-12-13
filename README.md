@@ -57,3 +57,7 @@ The load is 4 KiB random I/O, 70% reads, at a fixed rate of 2000 requests per se
 ## Limits
 
 One cluster, three OSDs, consumer drives of unequal speed, and an encryption layer under each OSD. The results do not show how a large cluster behaves.
+
+## Tools
+
+`tools/ceph-drift` compares the configuration that the cluster declares with the configuration that each OSD uses. See `tools/ceph-drift/README.md`. Its first run on the test cluster is in `results/drift-20261213.txt`.

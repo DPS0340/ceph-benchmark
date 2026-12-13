@@ -1,0 +1,5 @@
+[{"section":"osd","name":"osd_recovery_sleep","value":"0.1","level":"advanced","can_update_at_runtime":true,"mask":""},
+ {"section":"osd","name":"osd_max_backfills","value":"64","level":"advanced","can_update_at_runtime":true,"mask":""},
+ {"section":"osd","name":"osd_mclock_scheduler_client_res","value":"0.6","level":"advanced","can_update_at_runtime":true,"mask":""},
+ {"section":"osd","name":"bluestore_cache_size","value":"1073741824","level":"dev","can_update_at_runtime":false,"mask":""},
+ {"section":"global","name":"osd_pool_default_size","value":"3","level":"advanced","can_update_at_runtime":true,"mask":""}]

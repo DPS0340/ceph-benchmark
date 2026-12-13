@@ -1,0 +1,67 @@
+ceph-drift on the test cluster, 13 December 2026, read only (config dump, config show, dump_op_pq_state). No load ran.
+
+OSD version: ceph version 20.2.4 (7f793731f1b39eb4f465e960113d2363c311b964) tentacle (stable - RelWithDebInfo)
+warn  osd.0 local-overrides-mon osd_recovery_max_single_start
+      declared: 100
+      used:     1 (source file)
+      the mon config database declares another value, but the OSD uses the value from a local ceph.conf (with Rook: the rook-config-override ConfigMap)
+warn  osd.0 mclock-forces-sleep osd_recovery_sleep
+      declared: 0.100000
+      used:     0.000000 (source override)
+      mClock is in use and sets this sleep to 0, so the mon value has no effect
+warn  osd.1 local-overrides-mon osd_recovery_max_single_start
+      declared: 100
+      used:     1 (source file)
+      the mon config database declares another value, but the OSD uses the value from a local ceph.conf (with Rook: the rook-config-override ConfigMap)
+warn  osd.1 mclock-forces-sleep osd_recovery_sleep
+      declared: 0.100000
+      used:     0.000000 (source override)
+      mClock is in use and sets this sleep to 0, so the mon value has no effect
+warn  osd.2 local-overrides-mon osd_recovery_max_single_start
+      declared: 100
+      used:     1 (source file)
+      the mon config database declares another value, but the OSD uses the value from a local ceph.conf (with Rook: the rook-config-override ConfigMap)
+warn  osd.2 mclock-forces-sleep osd_recovery_sleep
+      declared: 0.100000
+      used:     0.000000 (source override)
+      mClock is in use and sets this sleep to 0, so the mon value has no effect
+info  osd.0 outside-mon osd_backfill_retry_interval
+      used:     5.000000 (source file)
+      set in a local ceph.conf (with Rook: the rook-config-override ConfigMap). "ceph config dump" does not show it
+info  osd.0 outside-mon osd_client_op_priority
+      used:     63 (source file)
+      set in a local ceph.conf (with Rook: the rook-config-override ConfigMap). "ceph config dump" does not show it
+info  osd.0 outside-mon osd_recovery_op_priority
+      used:     32 (source file)
+      set in a local ceph.conf (with Rook: the rook-config-override ConfigMap). "ceph config dump" does not show it
+info  osd.0 mclock-ignores osd_recovery_max_active
+      declared: 1
+      used:     1 (source -)
+      mClock is in use and osd_mclock_override_recovery_settings is false, so mClock manages this option
+info  osd.1 outside-mon osd_backfill_retry_interval
+      used:     5.000000 (source file)
+      set in a local ceph.conf (with Rook: the rook-config-override ConfigMap). "ceph config dump" does not show it
+info  osd.1 outside-mon osd_client_op_priority
+      used:     63 (source file)
+      set in a local ceph.conf (with Rook: the rook-config-override ConfigMap). "ceph config dump" does not show it
+info  osd.1 outside-mon osd_recovery_op_priority
+      used:     32 (source file)
+      set in a local ceph.conf (with Rook: the rook-config-override ConfigMap). "ceph config dump" does not show it
+info  osd.1 mclock-ignores osd_recovery_max_active
+      declared: 1
+      used:     1 (source -)
+      mClock is in use and osd_mclock_override_recovery_settings is false, so mClock manages this option
+info  osd.2 outside-mon osd_backfill_retry_interval
+      used:     5.000000 (source file)
+      set in a local ceph.conf (with Rook: the rook-config-override ConfigMap). "ceph config dump" does not show it
+info  osd.2 outside-mon osd_client_op_priority
+      used:     63 (source file)
+      set in a local ceph.conf (with Rook: the rook-config-override ConfigMap). "ceph config dump" does not show it
+info  osd.2 outside-mon osd_recovery_op_priority
+      used:     32 (source file)
+      set in a local ceph.conf (with Rook: the rook-config-override ConfigMap). "ceph config dump" does not show it
+info  osd.2 mclock-ignores osd_recovery_max_active
+      declared: 1
+      used:     1 (source -)
+      mClock is in use and osd_mclock_override_recovery_settings is false, so mClock manages this option
+0 errors, 6 warnings, 12 notes
