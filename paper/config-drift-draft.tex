@@ -540,9 +540,17 @@ these failures occur on other clusters.
 
 \section{Related work}
 \paragraph{Configuration errors.}
-Prior work treats a misconfiguration as a wrong value, a missing check,
-or an untested change. It addresses these errors when an operator
-writes a value, at startup, or before deployment.
+Yin et al. studied 546 real misconfigurations in a commercial storage
+system and four open source systems~\cite{yin}. Configuration issues
+accounted for 27\% of the storage company's customer cases.
+Across the systems, mistakes in parameter values made up 70.0\% to
+85.5\% of misconfigurations.
+Xu et al. found that the number of parameters grew with each
+release~\cite{knobs}. Their guidelines let designers remove 51.9\%
+of the parameters in the commercial storage system.
+EnCore learns rules from sample configurations and their execution
+environments~\cite{encore}. It found 37 new misconfigurations in
+public Amazon EC2 images.
 SPEX infers configuration constraints from source code~\cite{spex}.
 Across one commercial storage system and six open-source servers,
 it found 743 cases where software handled a wrong value poorly.
@@ -556,8 +564,30 @@ Chen et al. analyzed 521 dependencies between configuration parameters
 in 16 systems~\cite{cdep}. Their tool cDep finds these dependencies
 through static analysis. When mClock overrides recovery options,
 we observe the effect of such a dependency at run time.
+Facebook changes runtime settings thousands of times a day without
+restarting services~\cite{configerator}. It uses validators, code
+review, and sandbox tests before a staged canary rollout. During the
+rollout, Facebook monitors service health and rolls back the change
+if it detects a problem. These checks cover the declared value and
+service health. They do not compare the declared value with the
+value each process uses.
 In our cases, the operator declared the correct values, but the
 running OSD did not use them.
+
+\paragraph{Declared state and reconciliation.}
+A Kubernetes object's \texttt{spec} describes its desired state.
+Its \texttt{status} reports its current state~\cite{borg}.
+In a reconciliation loop, a controller compares the observed state
+with the desired state and acts to bring them into agreement.
+Sieve perturbs what controllers see~\cite{sieve}. It found 46 serious
+safety and liveness bugs in ten popular controllers.
+Acto checks whether an operator brings the system to the declared
+state~\cite{acto}. It found 56 new bugs in eleven Kubernetes operators.
+Both tools check state that an operator can observe through Kubernetes.
+Rook is a Kubernetes operator. In our cluster, Rook delivered its
+ConfigMap, and each Kubernetes object matched its \texttt{spec}.
+We found drift below that level, between the value in the Ceph
+configuration database and the value each OSD uses.
 To our knowledge, no earlier work measures the gap between declared
 and effective values in a running daemon.
 
@@ -626,8 +656,11 @@ requests after removal.
 
 \paragraph{Slow devices and replicas.}
 Dean and Barroso describe how a request that waits for many
-responses inherits delays in the tail~\cite{tail}. Hao et al.
-measure slow drives in RAID groups~\cite{tailstore}. Gunawi
+responses inherits delays in the tail~\cite{tail}.
+In their example, a request that collects responses from 100 servers
+takes more than one second 63\% of the time, even when only 1 in 100
+single requests takes that long.
+Hao et al. measure slow drives in RAID groups~\cite{tailstore}. Gunawi
 et al. collect reports of hardware that slows down in
 service~\cite{failslow}. Lu et al. relate slow drives to write
 delays in replicated storage~\cite{perseus}. Panda et al. show
@@ -866,19 +899,50 @@ Languages and Operating Systems (ASPLOS~V)}, 1992.
 \bibitem{wrongdata} T. Mytkowicz, A. Diwan, M. Hauswirth, and P. F. Sweeney.
 Producing wrong data without doing anything obviously wrong!
 In \emph{ASPLOS~'09}, 2009.
-\bibitem{spex} Xu, Zhang, Huang, Zheng, Sheng, Yuan, Zhou, and Pasupathy.
+\bibitem{yin} Z. Yin, X. Ma, J. Zheng, Y. Zhou, L. N. Bairavasundaram,
+and S. Pasupathy. An empirical study on configuration errors in
+commercial and open source systems. In \emph{SOSP~'11}, pages 159 to
+172, 2011.
+\bibitem{knobs} T. Xu, L. Jin, X. Fan, Y. Zhou, S. Pasupathy, and
+R. Talwadker. Hey, you have given me too many knobs! Understanding
+and dealing with over-designed configuration in system software.
+In \emph{ESEC/FSE~'15}, starting on page 307, 2015.
+doi:10.1145/2786805.2786852
+\bibitem{encore} J. Zhang, L. Renganarayana, X. Zhang, N. Ge,
+V. Bala, T. Xu, and Y. Zhou. EnCore: Exploiting system environment
+and correlation information for misconfiguration detection.
+In \emph{ASPLOS~'14}, starting on page 687, 2014.
+doi:10.1145/2541940.2541983
+\bibitem{spex} T. Xu, J. Zhang, P. Huang, J. Zheng, T. Sheng,
+D. Yuan, Y. Zhou, and S. Pasupathy.
 Do not blame users for misconfigurations. In \emph{SOSP~'13},
 starting on page 244, 2013. doi:10.1145/2517349.2522727
-\bibitem{pcheck} Xu, Jin, Huang, Zhou, Lu, Jin, and Pasupathy.
+\bibitem{pcheck} T. Xu, X. Jin, P. Huang, Y. Zhou, S. Lu, L. Jin,
+and S. Pasupathy.
 Early detection of configuration errors to reduce failure damage.
 In \emph{OSDI~'16}, pages 619 to 634, 2016.
-\bibitem{ctest} Sun, Cheng, Chen, Ang, Legunsen, and Xu.
+\bibitem{ctest} X. Sun, R. Cheng, J. Chen, E. Ang, O. Legunsen, and
+T. Xu.
 Testing configuration changes in context to prevent production failures.
 In \emph{OSDI~'20}, pages 735 to 751, 2020.
-\bibitem{cdep} Chen, Wang, Legunsen, Li, and Xu.
+\bibitem{cdep} Q. Chen, T. Wang, O. Legunsen, S. Li, and T. Xu.
 Understanding and discovering software configuration dependencies in
 cloud and datacenter systems. In \emph{ESEC/FSE~'20}, 2020.
 doi:10.1145/3368089.3409727
+\bibitem{configerator} C. Tang, T. Kooburat, P. Venkatachalam,
+A. Chander, Z. Wen, A. Narayanan, P. Dowell, and R. Karl.
+Holistic configuration management at Facebook. In \emph{SOSP~'15},
+pages 328 to 343, 2015. doi:10.1145/2815400.2815401
+\bibitem{borg} B. Burns, B. Grant, D. Oppenheimer, E. Brewer, and
+J. Wilkes. Borg, Omega, and Kubernetes. \emph{ACM Queue}, 14(1), 2016.
+\bibitem{sieve} X. Sun, W. Luo, J. T. Gu, A. Ganesan, R. Alagappan,
+M. Gasch, L. Suresh, and T. Xu. Automatic reliability testing for
+cluster management controllers. In \emph{OSDI~'22}, starting on
+page 143, 2022.
+\bibitem{acto} J. T. Gu, X. Sun, W. Zhang, Y. Jiang, C. Wang,
+M. Vaziri, O. Legunsen, and T. Xu. Acto: Automatic end-to-end testing
+for operation correctness of cloud system management.
+In \emph{SOSP~'23}, 2023. doi:10.1145/3600006.3613161
 \end{thebibliography}
 }
 
