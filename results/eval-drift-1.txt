@@ -1,0 +1,20 @@
+ceph-drift evaluation, part 1, 13 December 2026, 17:15 to 17:20 KST. Ceph 20.2.4, 3 OSDs, no load.
+Each case put one drift on osd.0, ran "ceph-drift -json -no-pq", and removed the drift. Three repeats.
+The baseline (C1) has 18 findings: the known drift of osd_recovery_max_single_start and osd_recovery_sleep,
+osd_recovery_max_active under mClock, and 3 file values per OSD that the mon database does not list.
+
+case  planted drift                                              expected check        found
+C1    none                                                       baseline only         3/3, no new finding
+C2    mon value equal to the used value (osd_op_complaint_time)  baseline only         3/3, no new finding
+F2    runtime value only (tell config set, 31)                   runtime-only          3/3
+F3    mon 32, runtime 31 (osd_op_complaint_time)                 local-overrides-mon   3/3
+F4    mon osd.0 osd_op_num_shards_hdd 6, no restart              mon-not-applied       3/3
+F5    mon osd.0 osd_max_backfills 3                              mclock-ignores        0/3
+F6    mon osd.0 osd_mclock_scheduler_client_res 0.5 (balanced)   qos-key-ignored       0/3
+
+F5 and F6: "ceph config set" returned 0, but the osd.0 entry was not in "ceph config dump" right after it.
+The drift was gone before ceph-drift ran, so these cases test nothing. Also, after the run the section
+"osd" entry osd_max_backfills 1 was missing from the mon database. It was put back at 17:23 (value 1,
+the same value that all OSDs use). Which command removed it is not known.
+No false positives in 15 runs without a matching drift. After the run: 249 active+clean, mon database
+the same as before except the restored entry.
