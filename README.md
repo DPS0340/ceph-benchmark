@@ -1,12 +1,31 @@
 # ceph-benchmark
 
-Measurements of client latency on a small Ceph cluster with NVMe drives.
+Measurements and tools from a study of recovery on a small Ceph cluster with consumer NVMe drives.
 
-The question: a Ceph cluster repairs lost copies with a backfill, and the backfill uses the same drives as the clients. How much service does a client lose during a backfill on consumer NVMe drives, and which settings change that?
+The study has two drafts. Neither draft is peer reviewed.
 
-The study started with a narrower question about the queues below the mClock scheduler of Ceph (BlueStore, encryption, the I/O scheduler of the Linux kernel, the drive). The kernel scheduler made no difference. The larger result is the loss of client service during backfill.
+| Draft | Question |
+|---|---|
+| `paper/backfill-starvation-draft.pdf`, "Client Starvation During Backfill" | How much service does a client lose during a backfill, and which recovery settings change that? |
+| `paper/config-drift-draft.pdf`, "Configuration Drift in Ceph" | Do the running OSDs use the recovery settings that the cluster declares? |
 
-Status: all stages (A to P, and R to U) are measured and are in the draft `paper/backfill-starvation-draft.pdf`. The draft is not peer reviewed. Summaries are in `results/`, and the raw files with host names removed are in `results/raw/`. The cause of the starvation is open.
+The study started with a narrower question about the queues below the mClock scheduler of Ceph (BlueStore, encryption, the I/O scheduler of the Linux kernel, the drive). The kernel scheduler made no difference.
+
+Summaries of all stages are in `results/`, and the raw files with host names removed are in `results/raw/`.
+
+## Configuration drift
+
+The cluster declared one set of recovery settings, but the OSDs used other values.
+
+- A removed mClock recovery limit stayed in each running OSD until a restart. The order of removal decides this (stage V). It is reported as [tracker 84391](https://tracker.ceph.com/issues/84391), with a fix in [PR 75242](https://github.com/ceph/ceph/pull/75242). With the stale limit, a backfill took about 1600 s.
+- The Rook ConfigMap set `osd_recovery_max_single_start` to 1, while the mon database declared 100. Stages X and X2 found no significant effect of the declared value on this cluster (14 runs, p = 0.10).
+- mClock set `osd_recovery_sleep` to 0 although the mon database declared 0.1.
+
+`tools/ceph-drift` finds this kind of drift. In a test with planted drift it found all 15 cases in which the drift stayed and gave no false alarms in 12 controls (`results/eval-drift-1.txt`).
+
+If you run a Ceph cluster, please run `ceph-drift` once and send the result. The guide in Korean is `tools/ceph-drift/SHARE.ko.md`.
+
+## Client starvation during backfill
 
 Main results so far. The client is fio with a target rate of 2000 requests per second and at most 32 open requests. The backfill rebuilds one copy of a 150 GiB pool.
 
@@ -18,18 +37,17 @@ Main results so far. The client is fio with a target rate of 2000 requests per s
 
 With the client measured for a whole backfill (1 backfill for each OSD), the mean rate equals the target, because fio sends faster after a slow period. The client is below half of its target in 10 to 14% of the seconds with no recovery class limit and in 2% with the limit.
 
-After the removal of the recovery class limit from the configuration, the scheduler of each running OSD kept the limit until a restart.
-
 An independent review of draft 5 found errors in the metric, in one control experiment, and in one table. Drafts 6 and 7 correct them. The corrections are in the result files with the date.
 
 ## Contents
 
 | Path | Content |
 |---|---|
-| `paper/` | Draft of the paper (LaTeX and PDF) |
+| `paper/` | The two drafts (LaTeX and PDF) |
 | `scripts/` | Scripts that make the test pool and run each stage |
 | `k8s/` | The load generator pod |
 | `results/` | Summaries of each stage |
+| `tools/ceph-drift/` | The drift tool, its tests, and the sharing guide |
 
 ## Cluster
 
@@ -60,4 +78,4 @@ One cluster, three OSDs, consumer drives of unequal speed, and an encryption lay
 
 ## Tools
 
-`tools/ceph-drift` compares the configuration that the cluster declares with the configuration that each OSD uses. See `tools/ceph-drift/README.md`. Its first run on the test cluster is in `results/drift-20261213.txt`.
+`tools/ceph-drift` compares the configuration that the cluster declares with the configuration that each OSD uses. See `tools/ceph-drift/README.md`. Its first run on the test cluster is in `results/drift-20261213.txt`. The planted drift test is in `results/eval-drift-1.txt`.
