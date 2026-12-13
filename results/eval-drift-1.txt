@@ -18,3 +18,12 @@ The drift was gone before ceph-drift ran, so these cases test nothing. Also, aft
 the same value that all OSDs use). Which command removed it is not known.
 No false positives in 15 runs without a matching drift. After the run: 249 active+clean, mon database
 the same as before except the restored entry.
+
+Part 1b, 17:49 to 17:50 KST: F5 and F6 again at the section "osd" (osd_max_backfills 3, then back to 1.
+osd_mclock_scheduler_client_res 0.4, then removed). Three repeats.
+In all 6 runs, "ceph config dump" 5 s after the set had no entry for the key. The osd section entry
+osd_max_backfills was gone too, until the set back to 1. ceph-drift reported no new finding, because
+nothing was left to compare. The mon database after the run was the same as before (diff empty).
+So on Ceph 20.2.4 with mClock, a declared value for these keys does not stay in the mon database.
+This also explains the missing osd_max_backfills entry after part 1. The checks mclock-ignores and
+qos-key-ignored only see values that stay, for example values from a local file.
