@@ -38,3 +38,13 @@ done 68 to 100%, read p99 19 to 146 ms, time 457 to 584 s.
 
 Correction, 12 December 2026: the scheduler dumps above count prev_tag limit tags. dmclock keeps the last
 finite limit tag in prev_tag after a limit is removed, so these counts are not evidence. See stage-v.txt.
+
+Stage T, night (13 December, 03:00 to 03:41). The same three runs as the day, started by the script at 03:00.
+run                      reads/s  done  read p50  read p99  read p99.9  writes/s  write p50  write p99  time
+T-0 base                   1400   100%    1.8         5        15         600        3.5        10        -
+T-1 default                1394   100%    2.8        45       317         597       15.3       255      469
+T-2 default                1148    82%    2.7       124       409         491       17.2       371      552
+T-3 default                1100    79%    2.6       128       363         471       16.3       375      509
+Restarts osd.0=0 osd.1=0 osd.2=0 for all runs. Cleanup: pool size 2, scrub flags cleared, profile balanced, recovery limit 0.
+After the night runs, ceph health showed BLUESTORE_SLOW_OP_ALERT for osd.1 (checked 13 December 12:2x). No new crash.
+Day and night together (T-1 to T-3): done 79 to 100%, time 460 to 552 s. The night was not faster than the day.
