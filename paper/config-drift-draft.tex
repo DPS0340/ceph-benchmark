@@ -1,0 +1,1620 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.75in]{geometry}
+\usepackage{booktabs,xcolor,url,enumitem}
+\makeatletter\g@addto@macro{\UrlBreaks}{\do\-}\makeatother
+\usepackage[T1]{fontenc}
+\setlist{nosep,leftmargin=1.2em}
+\newcommand{\todo}[1]{\textcolor{blue}{[#1]}}
+\title{Configuration Drift in Ceph:\\
+Declared and Effective Recovery Settings}
+\author{Jiho Lee\\
+\small Department of Computer Engineering, Tech University of Korea\\
+\small Siheung, Republic of Korea}
+\date{Draft 9, 13 December 2026. Not peer reviewed.}
+\usepackage{graphicx}
+\begin{document}
+\raggedbottom
+\maketitle
+
+\begin{abstract}
+We removed a recovery limit from Ceph. Each object storage daemon
+(OSD) reported zero, which means no limit. Yet the next backfill
+took 1599~s to rebuild a copy of a 150~GiB pool. After we restarted
+the OSDs, the same work took 500~s.
+We call a difference between the configuration an operator declares and
+the settings an OSD uses \emph{configuration drift}.
+
+We traced this case to the order in which we removed two settings.
+When we removed the mClock profile first, the scheduler kept the old
+limit. Removing the limit first cleared it. We reproduced the fault
+without Rook on Ceph 20.2.4 and 20.2.5. Both orders worked on the
+21.2.0 development image.
+
+We also found drift between the monitor database and the local files
+that Rook supplied. The database allowed one backfill per OSD. The
+files allowed 64 backfills and 200 active recovery operations.
+With the old file settings, the client reached
+7 to 10\% of its target in 11 runs without an abort. After we removed
+two settings and restarted the OSDs, it reached 68 to 100\% in 16
+runs without a recovery class limit. We measured client service for
+120~s in each run on one cluster with second-hand consumer NVMe drives.
+
+We present \texttt{ceph-drift}, a read-only tool that compares the
+database, each running OSD, and queued requests. Its first run found
+a file override and a sleep setting that mClock forced to zero on
+every OSD.
+\end{abstract}
+
+\section{Introduction}
+How does an operator know that a change took effect? In our Ceph
+cluster, we removed a limit on recovery and checked the result twice.
+The limit had gone from \texttt{ceph config dump}. The running OSDs
+also returned zero for the limit through \texttt{config get}.
+The time to rebuild a copy of the data gave us reason to doubt
+both checks. With the limit, the rebuild took 1620~s. After removal
+it took 1599~s.
+
+The two commands answer different questions. The first lists settings
+in the monitor database. The second, when we send it to a running OSD,
+reads the daemon's configuration. A local file can explain why these
+answers differ. Even when they agree, a scheduler inside the daemon
+can still use an earlier value.
+
+An operator can declare conflicting values in different places.
+We take the monitor database as the reference for the
+\emph{declared} value. We call a setting \emph{effective} when it governs
+the work an OSD does. We look for drift at two points. We compare
+the database with the value and source that each daemon reports.
+We then compare the reported settings with the limits on requests
+that wait in the scheduler. A difference at the first point can
+follow Ceph's rules for choosing a value. The second comparison
+exposed a bug. Table~\ref{tab:drift} separates the cases by
+the evidence we needed to find them.
+
+\begin{table*}[t]
+\centering\small
+\caption{Where the settings diverged. The first two rows come
+from backfill experiments. The last two come from the first
+run of \texttt{ceph-drift} without load.}\label{tab:drift}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lllp{6.3cm}@{}}
+\toprule
+Setting & Monitor database & OSD report & What we observed \\
+\midrule
+Recovery class limit & Key removed & 0, \texttt{balanced} &
+Queued requests still carried limit tags in V. In S, repair
+took 1599~s after removal and 500~s after restart. \\
+\addlinespace
+Backfills per OSD & 1 & 64 from file &
+In 120~s windows the client reached 7 to 10\% of target with
+the old file and 68 to 100\% after two edits and a restart. \\
+\addlinespace
+Recovery starts & 100 & 1 from file &
+All three OSDs used the file. We lack a matched run with
+100 in use. \\
+\addlinespace
+Recovery sleep & 0.1~s & 0 from override &
+mClock canceled the pause. We tested both sleep values
+only with WPQ. \\
+\bottomrule
+\end{tabular*}
+\end{table*}
+
+Backfill makes these differences visible. Ceph copies data between
+OSDs to restore the number of copies that the operator requested.
+Clients use the same drives. A limit that stays in force prolongs
+the repair. A local setting that lets more repairs run at once
+can leave little service for clients. We measure both outcomes.
+
+We make four contributions.
+\begin{itemize}
+\item We trace drift to local files, mClock overrides, and a
+scheduler that kept a removed limit. We identify which effects
+the measurements isolate.
+\item We test both removal orders and show which one triggers
+the bug. We report it as issue~84391 and test the fix already in the
+development branch~\cite{cephtracker84391,cephpr64978}.
+\item We present \texttt{ceph-drift} and its first report on the
+cluster. It checks queued requests as well as option values.
+\item We rebuild a copy of one test pool without changing the copy
+count of other pools. We measure client service in short windows
+and throughout whole backfills.
+\end{itemize}
+
+\section{Background}
+\subsection{Where a value comes from}
+Ceph monitors keep a configuration database, also called the
+mon database. It can
+declare a value for the whole cluster, for OSDs as a group, or for
+one OSD. A daemon also reads a local \texttt{ceph.conf}. In our
+Rook deployment the \texttt{rook-config-override} ConfigMap supplies
+local settings. A file value takes precedence over a database
+value for the same option.
+
+The command line and the daemon's environment also supply values.
+An operator can change a running daemon through \texttt{ceph tell}
+or \texttt{injectargs}. A restart loses a change that exists only
+at runtime. The command \texttt{ceph config show osd.N} gives the
+value and source for a running OSD. A source of \texttt{override}
+also covers changes that mClock makes itself.
+
+\subsection{What mClock controls}
+Ceph groups objects into placement groups (PGs)~\cite{rados}.
+CRUSH maps each PG to a list of OSDs~\cite{crush}. A primary OSD
+answers reads and sends writes to replicas. A write waits for all
+copies to reach disk~\cite{ceph06}.
+
+Since Quincy, BlueStore OSDs use mClock by
+default~\cite{cephquincy}. The scheduler gives each class of work a
+reservation, a weight, and a limit~\cite{mclock,cephosdref}.
+It expresses reservations and limits as shares of OSD capacity.
+The classes cover clients, background recovery, and background
+best-effort work. In our test, PGs lack a copy. Their repair enters
+background recovery, class~0. Work to move a copy when all copies
+exist goes to the best-effort class~\cite{cephsrc}.
+
+Ceph uses \texttt{balanced} by default. Operators can also
+favor clients with \texttt{high\_client\_ops} or recovery with
+\texttt{high\_recovery\_ops}~\cite{cephmclockref}.
+The \texttt{custom} profile lets the operator set class parameters
+directly. We limited recovery to 0.1 of OSD capacity. Zero means no
+class limit. A separate setting caps the number of concurrent
+backfills per OSD. We distinguish the rate limit from this count
+throughout the paper.
+
+\section{Method}\label{sec:method}
+We ran Ceph 20.2.4 with Rook on three hosts. Each host had one
+OSD on a second-hand consumer NVMe drive. A fourth host ran
+fio~3.35. Other work continued on the cluster.
+
+We reduced the test pool from three copies to two. Once Ceph
+deleted the third copy, we asked for three again. We timed the
+rebuild of 150~GiB until all PGs were clean. Our base load used
+random 4~KiB requests with a target of 1400 reads and 600 writes
+per second. fio kept at most 32 requests open.
+
+We call the sum of the read and write rates divided by the target
+\emph{done}. In the main window tests we measured it for 120~s
+starting 25~s into backfill. We also measured the full repair in
+stage~U. We use p50 and p99 for the median and the 99th percentile
+of completion latency. The appendix gives the setup, stage details,
+controls, and measurement tables.
+
+\section{A limit survives its removal}\label{sec:stale}
+\subsection{What the OSD reported}
+In stage~R we selected the \texttt{custom} profile. We set
+\path{osd_mclock_scheduler_background_recovery_lim} to 0.1.
+We removed the profile key, \path{osd_mclock_profile}, from
+the monitor database. Then we removed the limit. Each OSD reported
+\texttt{balanced} and a limit of zero. Yet the next backfills
+took 1588 and 1776~s. After we restarted each OSD the next
+backfill took 572~s. We had no queue dump for the removal runs.
+
+We repeated the sequence in stage~S (Table~\ref{tab:sequence}).
+After removal, \texttt{ceph tell osd.N config get} returned zero
+for the limit. The client still met its target. Read p99 was
+13~ms. After restart the backfill time fell to 500 to 521~s.
+The client reached 77 to 83\% of its target.
+
+\begin{table}[t]
+\centering\small
+\caption{Stage~S in run order. The last four runs had the same
+declared profile and limit. We measured the client for 120~s and
+timed the full repair.}\label{tab:sequence}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}llrrr@{}}
+\toprule
+Run & State & Time (s) & Done & Read p99 (ms) \\
+\midrule
+S-A1 & No limit & 584 & 85\% & 137 \\
+S-B1 & Limit 0.1 & 1620 & 100\% & 14 \\
+S-C1 & Both removed & 1599 & 100\% & 13 \\
+\midrule
+S-D1 & After restart & 500 & 83\% & 137 \\
+S-D2 & & 521 & 77\% & 106 \\
+S-D3 & & 501 & 82\% & 107 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsection{What the scheduler used}
+We first looked at \texttt{prev\_tag} in the queue dumps from
+stage~S. That was a mistake. When a request has no limit, dmClock
+does not store minus infinity in this field. The last finite tag
+can survive a successful removal. It tells us nothing about a new
+request.
+
+In stage~V we read \texttt{top\_req} instead. This field describes
+a request at the head of a queue. A finite positive limit tag
+shows that a limit applies to that request. We ran probes without
+a test client. Each probe started a backfill for 60~s. We read
+\path{dump_op_pq_state} on all three OSDs at 30 and 60~s.
+
+Before we set a limit we saw no queued recovery requests.
+With the limit in place we counted 28 across six dumps.
+We removed the limit first and then the profile. The count fell
+to zero. We set both again and counted 42. This time we removed
+the profile first and then the limit. We still counted 35. All
+35 carried finite limit tags. Before restarting the OSDs we ran
+another backfill. It took about 1600~s.
+
+\subsection{Why the order matters}
+The logs match the code in \path{mClockScheduler.cc} on Ceph
+20.2.4. The function \path{handle_conf_change} reloads all values
+when the profile changes. If the limit still exists, the scheduler
+reads 0.1 again as it switches to \texttt{balanced}. When the
+limit then changes, the handler sees a built-in profile. It
+removes the key from the monitor database and skips the reload.
+The scheduler keeps 0.1. In the reverse order the handler sees
+\texttt{custom} when the limit changes. It reloads the values
+and clears the limit.
+
+We repeated both orders in a virtual machine (VM) with cephadm
+and no Rook. We counted objects that still lacked a copy after
+a 20~s interval (Table~\ref{tab:order}). Removing the profile
+first left 2692 such objects on Ceph 20.2.4 and 2686 on 20.2.5.
+Removing the limit first left zero on both versions. An OSD
+restart also cleared the effect.
+
+We reported the bug as Ceph tracker
+issue~84391~\cite{cephtracker84391}. Ceph had already merged
+pull request 64978 into \texttt{main} in September
+2025~\cite{cephpr64978}. The new handler reloads values when
+any key it tracks changes. On the 21.2.0 development image we
+saw the reload in the log. Both orders left zero degraded objects
+without a restart.
+
+On 13 December 2026, a contributor opened pull request 75242
+against the \texttt{tentacle} branch~\cite{cephpr75242}.
+The request remains open and unmerged.
+The proposed fix reloads the client registry in the built-in
+profile branch of \path{handle_conf_change()}.
+
+{\clubpenalty=10000
+The patch adds the unit test
+\path{mClockSchedulerTest.TestQoSKeyRemovedAfterProfileChange}.
+With the fix, all 13 tests in \path{unittest_mclock_scheduler} pass.
+Without it, the new test fails.\par}
+
+\section{Rook file overrides}\label{sec:file}
+The first run of \texttt{ceph-drift} found that the monitor
+database set \path{osd_recovery_max_single_start} to 100.
+All three OSDs used 1. Each named \texttt{file} as the source.
+In this deployment the value came from the
+\texttt{rook-config-override} ConfigMap. Reading the database
+alone missed the setting that took precedence.
+
+We had seen the same pattern during the backfill tests.
+The database set \path{osd_max_backfills} to 1. Each OSD
+reported 64 from its local file. In part~N2 we asked for one
+backfill in two runs. The value stayed at 64. The client reached
+8\% of its target in one run and 76\% in the other. We excluded
+both from the results for one backfill.
+
+Stages S and T confirm that each OSD reported 1 for
+\path{osd_recovery_max_single_start}. We did not run a matched
+test with 100 in use. We have no separate estimate of the cost
+of this override. The earlier file settings give us a comparison
+under load.
+
+\section{Old recovery settings still in use}\label{sec:old}
+We found two lines in the OSD configuration file.
+They set \path{osd_max_backfills} to 64 and
+\path{osd_recovery_max_active} to 200.
+The first explained the conflict with the database. The second
+set a high ceiling on active recovery operations.
+
+The operator remembers adding both lines before the study to
+speed up recovery. During the study, the operator did not remember
+that both settings were still in the file and that the OSDs still
+used them.
+
+\subsection{With the old file}
+In 11 mClock runs without an abort in stages I and L1, the
+backfill took 171 to 196~s. The client reached 7 to 10\% of its
+target. Read p99 ranged from 1300 to 1854~ms. Even with the
+stored capacity and the \texttt{balanced} profile alone, the
+four runs gave 8 to 10\% (Table~\ref{tab:knobs}).
+
+We also kept the high counts and set a recovery class limit of
+0.1 in part~N2. The client reached 80\% and 75\%. Backfill took
+523 and 545~s. The class limit changed the outcome even with
+the same high backfill count.
+
+\subsection{After we removed both lines}
+Before stage~R we deleted both lines and restarted each OSD.
+The OSDs then reported 1 for both options. We left
+\path{osd_mclock_override_recovery_settings} off. In 16 runs
+without a recovery class limit in stages R to T, the client
+reached 68 to 100\% of its target. Read p99 fell to 19 to
+146~ms. Backfill took 457 to 584~s (Table~\ref{tab:limits}).
+
+These groups compare configurations. We changed two options
+together, restarted the OSDs, and ran at different times.
+We cannot assign the change to either option alone. Stage~O
+illustrates the problem with grouping runs by backfill count.
+We set the count to 1 at runtime, set active recovery to 0,
+and enabled the override. In three night runs the client reached
+71\%, 66\%, and 23\%. We keep these runs separate.
+
+\section{mClock cancels a pause}\label{sec:sleep}
+The monitor database declared a pause of 0.1~s in
+\path{osd_recovery_sleep}. All three OSDs reported zero from
+\texttt{override}. With mClock in use, the scheduler sets sleep
+options to zero. The declared pause therefore added no delay
+between recovery operations. The value remained visible in the
+database.
+
+We tested the two sleep values with the older WPQ scheduler in
+stage~W. With a pause of 0.1~s the client reached 6\% and 7\%
+of its target. With zero it reached 7\% in both runs. All four
+runs used the old file limits. These measurements describe WPQ.
+We have no test in which mClock applied a pause of 0.1~s.
+
+\section{A stored estimate of capacity}\label{sec:capacity}
+Ceph measures capacity when an OSD first starts and stores the
+result in I/O operations per second (IOPS). The scheduler uses
+this value to translate shares into rates. The stored estimate
+can differ from what the drive delivers later. That difference
+alone does not establish configuration drift. The OSD can use
+exactly the value on record.
+
+In stage~G we read \path{osd_mclock_max_capacity_iops_ssd} and
+repeated the benchmark. OSD~B had a stored value of 12{,}809
+IOPS. Four short runs gave 77{,}400 to 92{,}300 IOPS. A longer
+run gave 72{,}300. In stage~K the short results for the same
+OSD ranged from 5300 to 86{,}700. The stored value falls inside
+that wider range. We do not know the state of the drive at
+first start.
+
+We set the longer test results by hand on all three OSDs.
+With the old recovery counts the median share of the target
+was 9.6\% with stored values, 9.0\% with new values, and 8.0\%
+with new values and \texttt{high\_client\_ops}. We read the
+settings back in stage~I. In part~L1 we set them without a
+readback. No configuration restored the target rate. These few
+runs do not identify the best capacity estimate.
+
+\section{Aborts we found after the tests}\label{sec:aborts}
+An OSD can return to service before an operator checks it.
+We found 18 aborts of \texttt{osd.1} (OSD~B) in the crash
+records after the tests. Each occurred during backfill or its
+setup with the old file settings. The orchestrator started the
+daemon again each time. We found no abort on A or C during
+the study. We treat the late discovery as a gap in failure
+detection. The crash records alone give no evidence of drift.
+The operator found the 18 aborts in the crash records after
+the tests. Before then, the operator saw no alert or notice
+for any of them.
+
+Only one abort log remained. BlueStore logged two operations
+of 8.2~s each. The kernel returned \texttt{EAGAIN} on a backfill
+read. After 16 retries an assertion failed in
+\texttt{KernelDevice::aio\_submit}. The kernel log showed no
+NVMe error. We do not know why submission failed or whether
+the other aborts followed the same path.
+
+In 27 measured backfills with one backfill per OSD in stages
+R to U, we saw no abort or restart. Ceph did report slow
+BlueStore operations on \texttt{osd.1} after stage~R and after
+the night runs of stage~T. A slow operation alert does not
+establish that a daemon aborted. We lack comparable exposure
+times for an estimate of abort rates.
+
+\section{The ceph-drift tool}\label{sec:tool}
+\subsection{Collection and comparison}
+We wrote the tool in Go. It only reads cluster state.
+It collects the database with \texttt{ceph config dump} and
+lists OSDs with \texttt{ceph osd ls}. It also asks for version
+information with \texttt{ceph versions}. For each OSD it runs
+\texttt{ceph config show osd.N} and requests the queues with
+\texttt{ceph tell osd.N dump\_op\_pq\_state}.
+The tool can save the command outputs with \texttt{-save} and
+check them again with \texttt{-from}. It prints text or JSON.
+
+For an option the tool selects the most specific unmasked
+database entry. It prefers \texttt{osd.N} over \texttt{osd}
+and \texttt{osd} over \texttt{global}. It compares numbers by
+value, so a difference in decimal places alone does not trigger
+a warning. It skips startup settings such as the daemon's identity.
+Table~\ref{tab:checks} lists the checks.
+
+\begin{table}[t]
+\centering\footnotesize
+\caption{Checks in \texttt{ceph-drift}. The tool reports the OSD,
+option, and available values and sources for each finding.}\label{tab:checks}
+\begin{tabular}{@{}lp{4.3cm}@{}}
+\toprule
+Check & Evidence \\
+\midrule
+\multicolumn{2}{@{}l}{Error} \\
+\texttt{stale-scheduler-limit} & A queued request has a positive
+limit tag in a class with no configured limit. \\
+\midrule
+\multicolumn{2}{@{}l}{Warnings} \\
+\texttt{local-overrides-mon} & A local source wins over a
+different database value. \\
+\texttt{mclock-forces-sleep} & A sleep override under mClock
+differs from the database. \\
+\texttt{qos-key-ignored} & The database holds a class setting
+under a built-in profile. \\
+\texttt{mon-not-applied} & The OSD lacks a database value or
+reports another value without a local source. \\
+\texttt{runtime-only} & A runtime override lasts until restart. \\
+\midrule
+\multicolumn{2}{@{}l}{Notes} \\
+\texttt{outside-mon} & The tool finds a local setting outside
+the database. \\
+\texttt{mclock-ignores} & mClock manages a recovery option with
+a nondefault setting. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+For each \texttt{top\_req} the parser reads the class and limit
+tag. It checks background recovery, background best-effort work,
+and clients. For a built-in profile it looks up the class limit
+in a table. For \texttt{custom} it reads the limit from the OSD's
+configuration. A positive tag with no corresponding limit
+triggers an error. The tests include a real queue dump from
+stage~V and a case with no findings.
+
+\subsection{First run on the cluster}
+On 13 December 2026 we ran the tool on Ceph 20.2.4 with no test
+load. It reported zero errors, six warnings, and twelve notes.
+Each OSD accounted for the same two warnings. The file supplied
+1 where the database declared 100 (Section~\ref{sec:file}).
+mClock supplied zero where the database declared 0.1~s
+(Section~\ref{sec:sleep}).
+
+On each OSD the tool also found three local values absent from
+the database. The file set \path{osd_backfill_retry_interval}
+to 5, \path{osd_client_op_priority} to 63, and
+\path{osd_recovery_op_priority} to 32. The remaining note on
+each OSD concerned \path{osd_recovery_max_active}. Both views
+gave 1. The tool flagged who controlled the setting because
+mClock managed it with the override option off. We count this
+as a note even though the numbers agree.
+
+\subsection{What a clean report leaves open}
+The tool does not resolve host or device class masks. It skips
+the check for an unapplied database value when a relevant mask
+exists. It also skips absent options that support runtime changes
+because some options do not apply to an OSD.
+
+The queue parser and built-in profile limits target Ceph 18 to
+20. Ceph 21 changed the dump format. The parser finds no requests
+in that format. The queue check also runs only when the tool
+obtains a dump. The option \texttt{-no-pq} skips it. Even a
+successful read can find an empty queue. A run without load
+cannot rule out a stale limit. To check a removal, sample the
+queues during backfill and time the repair.
+
+\section{Discussion}
+\subsection{What transfers to another cluster}
+The most useful test in this study held the final configuration
+fixed and changed the order of edits. Both paths ended with the
+same database and the same OSD reports. They produced different
+queues and different rates of repair. We repeated the result
+without Rook on loop-backed volumes. The result therefore does
+not depend on a ConfigMap or on the NVMe drives in our cluster.
+Our version tests cover 20.2.4, 20.2.5, and the 21.2.0 development
+image. We draw no conclusion about untested builds.
+
+The file and sleep cases need a different test. For those cases
+the OSD already reports the value in use. Reading the source
+of that value explains the disagreement. Comparing new capacity
+measurements with the stored estimate asks a separate question
+about calibration. To find a past abort we needed crash records.
+Each check covers a gap that the others leave open.
+
+\subsection{What the timing tells us}
+We have one cluster, with one second-hand drive of each model.
+Drive, host, wear, and available memory vary together. We did
+not randomize the order of runs. In stage~T we repeated the
+same settings by day and at night. Across six runs, done ranged
+from 79 to 100\% and backfill took 460 to 552~s. Night runs
+were no faster on average. A single slow run gives weak evidence
+of drift.
+
+The measurement window also matters. With 64 backfills per OSD
+we observed the client for 61 to 70\% of each repair in the
+11 runs without an abort. With a recovery limit of 0.1 in part~B
+of stage~R we covered only 7\%. These times include work after
+the test client stopped. We have no full repair trace of client
+service under the old file settings.
+
+In stage~U we kept the client active throughout four repairs
+with one backfill per OSD (Table~\ref{tab:time}). The mean rate
+reached 100 or 101\% of target in all four. fio caught up after
+slow periods. In U-1 it spent 101~s below half its target and
+116~s above 105\%. Without a class limit the client spent 10.5
+to 14.3\% of the repair below half its target. With the limit
+of 0.1 it spent 1.9 to 2.0\% there. The mean repair time rose
+by a factor of 3.1. Even with the limit, U-4 had 21~s below
+5\% of target. A mean alone hides the cost to the client.
+
+We saw severe loss of service in runs without an abort.
+Excluding runs with aborts changes the population we describe.
+We cannot explain the cause of starvation or infer how often
+these failures occur on other clusters.
+
+\section{Related work}
+\paragraph{Ceph and mClock.}
+Gulati et al. designed mClock for virtual machine I/O and
+described dmClock for several servers~\cite{mclock}. Ceph runs
+mClock separately in each OSD~\cite{cephosdref}. The Ceph
+project compared mClock profiles and WPQ during recovery. It set
+capacity by hand after a 300~s test and used enterprise NVMe
+drives and hard disks on one host~\cite{cephqos}. Later tests
+added snapshot trimming and scrubbing~\cite{cephq1,cephq2}.
+A Red Hat report describes a drop in client service with mClock
+on a cluster with 192 OSDs~\cite{rhbz2126559}. In our tests with
+the old file settings, clients lost service with both schedulers.
+
+Zhao et al. report weak isolation between users under heavy
+load~\cite{mhqos}. Chum et al. assign urgent clients to separate
+drives~\cite{slaceph}. We read the abstracts of these two papers.
+Our question concerns the policy that the OSD actually applies
+while it repairs data.
+
+\paragraph{Configuration and calibration in Ceph.}
+The Ceph project added upper and lower thresholds to the capacity
+benchmark~\cite{cephpr49437,cephtentacle}. A tracker issue
+describes unreliable results at startup~\cite{cephtr71941}.
+Users also report different values on identical hard
+drives~\cite{cephusers23}. These reports concern estimates of
+capacity. Issue~84391 concerns a limit that the scheduler kept
+after the operator removed it~\cite{cephtracker84391}. The change
+to the handler in pull request 64978 lets us test the same
+sequence against a different implementation~\cite{cephpr64978}.
+
+\paragraph{Queues below the scheduler.}
+Aghayev et al. describe BlueStore and the cost of compaction
+and write amplification~\cite{bluestore}. Mirvakili et al. show
+how a burst of client requests waits behind recovery work that
+mClock has already sent to BlueStore. They add admission control
+there~\cite{bufferbloat}. Oh et al. study Ceph bottlenecks on
+flash without recovery~\cite{afceph}. The Ceph project also
+measured the cost of dm-crypt below BlueStore~\cite{cephcrypt}.
+We kept encryption on below every OSD.
+
+Yang et al. schedule I/O at the system call layer, page cache,
+and block layer~\cite{split}. Kim et al. trace priority inversion
+through the Linux I/O path~\cite{enlight}. Ren et al. compare
+Linux schedulers on consumer NVMe drives~\cite{icpe24}. Their
+tests use local drives. Our kernel scheduler tests include a
+replicated store and a separate scheduler in each OSD.
+
+\paragraph{Repair and client service.}
+Holland and Gibson show how the number of rebuild processes
+changes response time in a parity array~\cite{declustering}.
+Dayu schedules recovery around foreground traffic~\cite{dayu}.
+PACEMAKER caps the work of changing redundancy~\cite{pacemaker}.
+Aqueduct adjusts the migration rate in response to foreground
+latency~\cite{aqueduct}. PriorityMeister combines priorities
+and rate limits~\cite{pmeister}. Argon aims to give each workload
+a fraction of its throughput in isolation~\cite{argon}. We test
+a fixed recovery limit and ask whether that limit still governs
+requests after removal.
+
+\paragraph{Slow devices and replicas.}
+Dean and Barroso describe how a request that waits for many
+responses inherits delays in the tail~\cite{tail}. Hao et al.
+measure slow drives in RAID groups~\cite{tailstore}. Gunawi
+et al. collect reports of hardware that slows down in
+service~\cite{failslow}. Lu et al. relate slow drives to write
+delays in replicated storage~\cite{perseus}. Panda et al. show
+how one degraded node cuts cluster throughput~\cite{iaso}.
+Yan et al. study delays from flash garbage
+collection~\cite{ttflash}. Ngo et al. measure the effect of a
+pause in one replica~\cite{copilot}. We observed long waits on
+OSD~B. We lack evidence that links them to a specific device
+fault.
+
+\paragraph{Measurement.}
+Schroeder et al. distinguish open and closed
+loads~\cite{openclosed}. At its limit of 32 open requests our
+generator waits for a completion before it sends another request.
+The latency clock starts only when it sends the request.
+Mytkowicz et al. show how details of the setup change an
+experimental result~\cite{wrongdata}. We varied the order of
+removal explicitly in stage~V. We kept the other stages in a
+fixed order.
+
+\todo{Check the page numbers for Gulati et al., the second half
+of Dean and Barroso, sections 5 to 9 of Aghayev et al., and
+the charts in the Ceph comparison of mClock and WPQ.}
+
+\section{Conclusion}
+In Ceph 20.2.4 and 20.2.5 the order of two deletions determined
+whether mClock kept a recovery limit. On the live cluster the
+running OSDs reported zero even when recovery still took about
+1600~s. A check of queued requests exposed what the daemon's
+configuration hid.
+
+The database also declared one backfill while a local file
+allowed 64. With the old file settings
+the client reached only 7 to 10\% of target in our 11 runs
+without an abort. Operators need both the source of each value
+and a check of the work it controls.
+
+\subsection*{Checklist for operators}
+\begin{enumerate}
+\item Compare \texttt{ceph config dump} with \texttt{ceph config
+show osd.N} for each OSD. Check the local file and the Rook
+ConfigMap when the source is \texttt{file}.
+\item Record the profile, recovery counts, override flag, and
+sleep values. Check which options mClock manages.
+\item On affected versions remove the class limit while the
+profile is still \texttt{custom}. Then remove the profile.
+If the limit persists, restart OSDs one at a time and wait
+for a clean cluster between restarts.
+\item During a test backfill check recovery speed and the tags
+on queued requests in \texttt{top\_req}. Verify that the parser
+supports the dump format. Ignore \texttt{prev\_tag} for this test.
+\item Repeat the capacity benchmark and measure sustained writes
+on each OSD. Record the client rate and latency throughout the
+repair.
+\item Check crash records and restart counts even when all OSDs
+are back in service.
+\end{enumerate}
+
+\section*{Data and code}
+We provide the measurements and code at
+\url{https://github.com/DPS0340/ceph-benchmark}.
+The directory \path{tools/ceph-drift} contains the tool and tests.
+The first report is in \path{results/drift-20261213.txt}.
+The file \path{results/stage-v.txt} records the order tests and
+corrects the interpretation of \texttt{prev\_tag} in
+\path{results/stage-s-t.txt}. The crash inventory is in
+\path{results/osd1-aborts.txt}.
+
+\section*{Acknowledgments}
+The author used an AI assistant (Claude) to write scripts, run
+measurements, and prepare an earlier draft. The author designed
+the study and takes responsibility for the claims.
+
+{\sloppy
+\begin{thebibliography}{99}\small\raggedright
+\bibitem{mclock} A. Gulati, A. Merchant, and P. J. Varman. mClock: Handling
+throughput variability for hypervisor IO scheduling. In \emph{9th USENIX
+Symposium on Operating Systems Design and Implementation (OSDI 10)}, 2010.
+\bibitem{crush} S. A. Weil, S. A. Brandt, E. L. Miller, and C. Maltzahn.
+CRUSH: Controlled, scalable, decentralized placement of replicated data. In
+\emph{Proc. 2006 ACM/IEEE Conference on Supercomputing (SC '06)}, article
+122, 2006. doi:10.1145/1188455.1188582
+\bibitem{split} S. Yang, T. Harter, N. Agrawal, S. S. Kowsalya,
+A. Krishnamurthy, S. Al-Kiswany, R. T. Kaushik, A. C. Arpaci-Dusseau, and
+R. H. Arpaci-Dusseau. Split-level I/O scheduling. In \emph{Proc. 25th
+Symposium on Operating Systems Principles (SOSP '15)}, pages 474 to 489,
+2015. doi:10.1145/2815400.2815421
+\bibitem{enlight} S. Kim, H. Kim, J. Lee, and J. Jeong. Enlightening the
+I/O path: A holistic approach for application performance. In \emph{15th
+USENIX Conference on File and Storage Technologies (FAST '17)}, pages 345
+to 358, 2017.
+\bibitem{icpe24} Z. Ren, K. Doekemeijer, N. Tehrany, and A. Trivedi. BFQ,
+Multiqueue-Deadline, or Kyber? Performance characterization of Linux storage
+schedulers in the NVMe era. In \emph{Proc. 15th ACM/SPEC International
+Conference on Performance Engineering (ICPE '24)}, pages 154 to 165, 2024.
+doi:10.1145/3629526.3645053
+\bibitem{bluestore} A. Aghayev, S. Weil, M. Kuchnik, M. Nelson,
+G. R. Ganger, and G. Amvrosiadis. File systems unfit as distributed storage
+backends: Lessons from 10 years of Ceph evolution. In \emph{Proc. 27th ACM
+Symposium on Operating Systems Principles (SOSP '19)}, pages 353 to 369,
+2019. doi:10.1145/3341301.3359656
+\bibitem{tail} J. Dean and L. A. Barroso. The tail at scale.
+\emph{Communications of the ACM}, 56(2), pages 74 to 80, 2013.
+doi:10.1145/2408776.2408794
+\bibitem{cephqos} Ceph authors and contributors. QoS study with mClock and
+WPQ schedulers. Ceph documentation, Reef version. Read 10 December 2026.
+\url{https://docs.ceph.com/en/reef/dev/osd_internals/mclock_wpq_cmp_study/}
+\bibitem{cephmclockref} Ceph authors and contributors. mClock config
+reference. Ceph documentation, Reef version and latest version. Read 10
+December 2026.
+\url{https://docs.ceph.com/en/reef/rados/configuration/mclock-config-ref/}
+\bibitem{cephosdref} Ceph authors and contributors. OSD config reference.
+Ceph documentation, Reef version and latest version. Read 10 December 2026.
+\url{https://docs.ceph.com/en/reef/rados/configuration/osd-config-ref/}
+\bibitem{bufferbloat} S. E. Mirvakili, S. Just, and C. Maltzahn. Managing
+bufferbloat in cloud storage systems. arXiv:2206.02906, 2022.
+\bibitem{cephq1} S. Seshasayee. QoS in Quincy: Comparison of mClock and WPQ
+schedulers with background operations, part 1. Ceph blog, 2022.
+\url{https://www.ceph.io/en/news/blog/2022/mclock-vs-wpq-testing-with-background-ops-part1/}
+\bibitem{cephq2} A. Mathuria. QoS in Quincy: Comparison of mClock and WPQ
+schedulers with background operations, part 2. Ceph blog, 2022.
+\url{https://ceph.io/en/news/blog/2022/mclock-vs-wpq-testing-with-background-ops-part2/}
+\bibitem{cephpr49437} S. Seshasayee. osd: Reduce backfill/recovery default
+limits for mClock and other optimizations. Ceph pull request 49437, 2022.
+\url{https://github.com/ceph/ceph/pull/49437}
+\bibitem{cephpr64978} Ceph pull request 64978: mclock: avoid using config
+keys for profiles, remove MonClient from MclockConfig.
+\url{https://github.com/ceph/ceph/pull/64978}, 2025.
+\bibitem{cephpr75242} Ceph pull request 75242, 13 December 2026.
+\url{https://github.com/ceph/ceph/pull/75242}
+\bibitem{cephtentacle} Ceph authors and contributors. Tentacle release
+notes. \url{https://github.com/ceph/ceph/blob/main/doc/releases/tentacle.rst}
+\bibitem{cephtr71941} S. Seshasayee. osd: OSD benchmark on boot-up is
+unreliable in some cases. Ceph tracker issue 71941, 2025.
+\url{https://tracker.ceph.com/issues/71941}
+\bibitem{cephtracker84391} Ceph tracker issue 84391: mClock: recovery
+limit stays in the running OSD if osd\_mclock\_profile is removed
+before the QoS key. \url{https://tracker.ceph.com/issues/84391}, 2026.
+\bibitem{cephusers23} R. Diaz Maurin. Quincy osd bench in order to define
+osd\_mclock\_max\_capacity\_iops. ceph-users mailing list, 30 June 2023.
+\bibitem{cephcrypt} M. Nelson. Ceph Reef encryption performance. Ceph blog,
+2023. \url{https://ceph.io/en/news/blog/2023/ceph-encryption-performance/}
+\bibitem{ceph06} S. A. Weil, S. A. Brandt, E. L. Miller, D. D. E. Long, and
+C. Maltzahn. Ceph: A scalable, high-performance distributed file system. In
+\emph{Proc. 7th USENIX Symposium on Operating Systems Design and
+Implementation (OSDI '06)}, pages 307 to 320, 2006.
+\bibitem{rados} S. A. Weil, A. W. Leung, S. A. Brandt, and C. Maltzahn.
+RADOS: A scalable, reliable storage service for petabyte-scale storage
+clusters. In \emph{Proc. 2nd International Workshop on Petascale Data
+Storage (PDSW '07)}, pages 35 to 44, 2007. doi:10.1145/1374596.1374606
+\bibitem{cephquincy} Ceph authors and contributors. Quincy release notes,
+v17.2.0. \url{https://docs.ceph.com/en/latest/releases/quincy/}
+\bibitem{cephsrc} Ceph authors and contributors. Ceph source code, tag
+v20.2.0, files \texttt{src/osd/OSD.cc},
+\texttt{src/osd/PeeringState.h}, and
+\texttt{src/osd/scheduler/OpSchedulerItem.h}.
+\url{https://github.com/ceph/ceph/tree/v20.2.0}
+\bibitem{etcdfaq} etcd authors. Frequently asked questions. etcd
+documentation, version 3.5. Read 10 December 2026.
+\url{https://etcd.io/docs/v3.5/faq/}
+\bibitem{fioetcd} M. Olivi and M. Spreitzer. Using fio to tell whether your
+storage is fast enough for etcd. IBM Cloud blog, 2019. Read in the Russian
+translation at \url{https://habr.com/ru/companies/slurm/articles/450892/}. We did not find the original.
+\bibitem{ocpetcd} Red Hat. OpenShift Container Platform 4.19, etcd,
+chapters 1 to 3. Read 10 December 2026.
+\url{https://docs.redhat.com/en/documentation/openshift_container_platform/4.19/html/etcd/etcd-practices}
+\bibitem{dayu} Z. Wang, G. Zhang, Y. Wang, Q. Yang, and J. Zhu. Dayu: Fast
+and low-interference data recovery in very-large storage systems. In
+\emph{2019 USENIX Annual Technical Conference (USENIX ATC 19)}, pages 993
+to 1008, 2019.
+\bibitem{pacemaker} S. Kadekodi, F. Maturana, S. J. Subramanya, J. Yang,
+K. V. Rashmi, and G. R. Ganger. PACEMAKER: Avoiding HeART attacks in
+storage clusters with disk-adaptive redundancy. In \emph{14th USENIX
+Symposium on Operating Systems Design and Implementation (OSDI 20)}, pages
+369 to 385, 2020.
+\bibitem{mhqos} J.-Z. Zhao, H. Yang, G. Xu, J. Guo, Y. Feng, and Y.-Y. Fan.
+MHQoS: A multi-user hierarchical quality of service optimization for P2P
+storage. Peer-to-Peer Networking and Applications, 18, 2025. Abstract
+read. \url{https://doi.org/10.1007/s12083-025-02033-5}
+\bibitem{slaceph} S. Chum, H. Park, and J. Choi. Supporting SLA via
+adaptive mapping and heterogeneous storage devices in Ceph. Electronics,
+10(7):847, 2021. Abstract read.
+\url{https://doi.org/10.3390/electronics10070847}
+\bibitem{pmeister} T. Zhu, A. Tumanov, M. A. Kozuch, M. Harchol-Balter, and
+G. R. Ganger. PriorityMeister: Tail latency QoS for shared networked
+storage. In \emph{Proc. ACM Symposium on Cloud Computing (SoCC '14)}, 2014.
+doi:10.1145/2670979.2671008
+\bibitem{argon} M. Wachs, M. Abd-El-Malek, E. Thereska, and G. R. Ganger.
+Argon: Performance insulation for shared storage servers. In \emph{5th
+USENIX Conference on File and Storage Technologies (FAST 07)}, pages 61 to
+76, 2007.
+\bibitem{rhbz2126559} T. Wilkinson. [Workload-DFG] mclock backfill is
+getting higher priority than WPQ. Red Hat Bugzilla, bug 2126559, 2022. Read
+11 December 2026. \url{https://bugzilla.redhat.com/show_bug.cgi?id=2126559}
+\bibitem{tailstore} M. Hao, G. Soundararajan, D. Kenchammana-Hosekote,
+A. A. Chien, and H. S. Gunawi. The tail at store: A revelation from
+millions of hours of disk and SSD deployments. In \emph{14th USENIX
+Conference on File and Storage Technologies (FAST 16)}, pages 263 to 276,
+2016.
+\bibitem{failslow} H. S. Gunawi, R. O. Suminto, R. Sears, C. Golliher,
+S. Sundararaman, X. Lin, T. Emami, W. Sheng, N. Bidokhti, C. McCaffrey,
+G. Grider, P. M. Fields, K. Harms, R. B. Ross, A. Jacobson, R. Ricci,
+K. Webb, P. Alvaro, H. B. Runesha, M. Hao, and H. Li. Fail-slow at scale:
+Evidence of hardware performance faults in large production systems. In
+\emph{16th USENIX Conference on File and Storage Technologies (FAST 18)},
+pages 1 to 14, 2018.
+\bibitem{perseus} R. Lu, E. Xu, Y. Zhang, F. Zhu, Z. Zhu, M. Wang, Z. Zhu,
+G. Xue, J. Shu, M. Li, and J. Wu. Perseus: A fail-slow detection framework
+for cloud storage systems. In \emph{21st USENIX Conference on File and
+Storage Technologies (FAST 23)}, pages 49 to 64, 2023.
+\bibitem{iaso} B. Panda, D. Srinivasan, H. Ke, K. Gupta, V. Khot, and
+H. S. Gunawi. IASO: A fail-slow detection and mitigation framework for
+distributed storage services. In \emph{2019 USENIX Annual Technical
+Conference (USENIX ATC 19)}, pages 47 to 62, 2019.
+\bibitem{ttflash} S. Yan, H. Li, M. Hao, M. H. Tong, S. Sundararaman,
+A. A. Chien, and H. S. Gunawi. Tiny-tail flash: Near-perfect elimination of
+garbage collection tail latencies in NAND SSDs. In \emph{15th USENIX
+Conference on File and Storage Technologies (FAST 17)}, pages 15 to 28,
+2017.
+\bibitem{copilot} K. Ngo, S. Sen, and W. Lloyd. Tolerating slowdowns in
+replicated state machines using copilots. In \emph{14th USENIX Symposium on
+Operating Systems Design and Implementation (OSDI 20)}, pages 583 to 598,
+2020.
+\bibitem{afceph} M. Oh, J. Eom, J. Yoon, J. Y. Yun, S. Kim, and H. Y. Yeom.
+Performance optimization for all flash scale-out storage. In \emph{2016
+IEEE International Conference on Cluster Computing (CLUSTER)}, pages 316 to
+325, 2016. doi:10.1109/CLUSTER.2016.11
+\bibitem{openclosed} B. Schroeder, A. Wierman, and M. Harchol-Balter.
+Open versus closed: A cautionary tale. In \emph{3rd Symposium on Networked
+Systems Design and Implementation (NSDI~'06)}, 2006.
+\url{https://www.usenix.org/legacy/event/nsdi06/tech/full_papers/schroeder/schroeder_html/}
+\bibitem{aqueduct} C. Lu, G. A. Alvarez, and J. Wilkes.
+Aqueduct: Online data migration with performance guarantees.
+In \emph{Conference on File and Storage Technologies (FAST~'02)}, pages
+219 to 230, 2002.
+\bibitem{declustering} M. Holland and G. A. Gibson.
+Parity declustering for continuous operation in redundant disk arrays.
+In \emph{5th Conference on Architectural Support for Programming
+Languages and Operating Systems (ASPLOS~V)}, 1992.
+\bibitem{wrongdata} T. Mytkowicz, A. Diwan, M. Hauswirth, and P. F. Sweeney.
+Producing wrong data without doing anything obviously wrong!
+In \emph{ASPLOS~'09}, 2009.
+\end{thebibliography}
+}
+
+\appendix
+\section{Setup and baseline measurements}\label{sec:setup}
+\subsection{Cluster and load}
+We call \texttt{osd.0}, \texttt{osd.1}, and \texttt{osd.2}
+A, B, and C. Table~\ref{tab:cluster} gives the initial setup.
+Drive C reported 27\% wear. A and B reported 1\% each. The
+hosts of B and C also ran virtual machines. Before the tests
+each OSD drive saw 20 to 100 writes per second and 1 to 7\%
+utilization. The client overlay added about 0.7~ms to the
+round trip.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Initial configuration of the live cluster.}\label{tab:cluster}
+\begin{tabular}{@{}lp{4.9cm}@{}}
+\toprule
+Ceph & 20.2.4 (Tentacle), deployed with Rook \\
+OSDs & 3, one on each of 3 hosts \\
+OSD stack & BlueStore on dm-crypt on LVM on NVMe. Data, DB, and WAL on one device \\
+Drives & Consumer NVMe, 2~TB each, three models, second-hand \\
+OSD memory target & 1~GiB \\
+OSD scheduler & mClock, profile \texttt{balanced} \\
+Recovery limits & \raggedright \texttt{osd\_max\_backfills} 64, \texttt{osd\_recovery\_max\_active} 200, set in the configuration file of the OSDs. The defaults are 1 and 0 \tabularnewline
+Kernel & Linux 7.0, scheduler \texttt{none}, queue size 1023 \\
+Replication network & 10~GbE, round trip 0.23~ms \\
+Client network & WireGuard overlay on the same links, round trip 0.9 to 1.1~ms \\
+Load generator & A fourth host with no OSD \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:layers} follows a request below the client.
+Each mClock shard has its own queue~\cite{cephosdref}. We saw
+eight shards per OSD. After mClock releases a request, the
+scheduler no longer controls it. We measured client latency
+from submission to completion. We also took differences of
+OSD counters before and after each run. The resulting means
+exclude the client network and include other work on the OSD.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Layers that hold a request in a queue.}\label{tab:layers}
+\begin{tabular}{@{}lp{4.6cm}@{}}
+\toprule
+Layer & What the layer decides \\
+\midrule
+OSD scheduler (mClock) & Which class of work runs next \\
+BlueStore & Where the data goes on the device, and when the write commits \\
+dm-crypt & When each block is encrypted \\
+Kernel I/O scheduler & The order of block requests to the drive \\
+Drive (NVMe queue) & The order of execution \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+We used the rbd engine of fio and blocked scrubbing during
+the tests. We put 150~GiB in two images for the main rebuild.
+All 16 PGs of the test pool lacked a copy during backfill.
+The pool still accepted writes. We left the configured copy
+counts of all other pools alone. They shared the same drives.
+When B aborted, other pools also lost a copy until it returned.
+In one sample 216 of the cluster's 249 PGs were degraded.
+We did not measure service to those pools.
+
+\subsection{Stages A and B}
+Each run used two copies, 60~s of warm-up, and 300~s of
+measurement. In stage~A we repeated the base load five times
+without backfill. The client reached its target in every run.
+The client library cached writes. The median write took
+0.21~ms into the cache. In stage~B we switched the cache
+off for three runs and kept it off in later stages.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Stage~A with the client cache on. Range gives
+the difference between the highest and lowest of five values
+as a share of their mean.}\label{tab:noise}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Measure & Mean (ms) & Range \\
+\midrule
+Client read, 50th percentile & 1.72 & 1.9\% \\
+Client read, 90th percentile & 2.82 & 2.3\% \\
+Client read, 99th percentile & 7.01 & 10.3\% \\
+Client read, 99.9th percentile & 22.6 & 37.2\% \\
+OSD read, mean, three OSDs & 0.30 to 0.90 & 5.5 to 12.2\% \\
+OSD write as replica, mean & 0.93 to 4.97 & 0.3 to 2.4\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Stage~B with the client cache off. We use the
+same definition of range as in Table~\ref{tab:noise}.}\label{tab:nocache}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Measure & Mean (ms) & Range \\
+\midrule
+Client read, 50th percentile & 1.94 & 1.7\% \\
+Client read, 99th percentile & 8.93 & 4.4\% \\
+Client write, 50th percentile & 4.30 & 5.7\% \\
+Client write, 99th percentile & 16.5 & 6.7\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Tables~\ref{tab:noise} and~\ref{tab:nocache} show the spread
+across repeats. In stage~A the range of read p99.9 reached
+37.2\% of the mean. We use p99 for comparisons. With the cache
+off, the median client write took 4.3~ms. Mean write latency
+inside the OSDs ranged from 2.0 to 5.2~ms.
+
+A replica writes its copy without waiting for another OSD.
+In stage~A, C had the highest stored capacity and the longest
+mean replica write time (Table~\ref{tab:subop}). Its mean
+was about five times the mean on A.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Capacity that mClock measured and mean write latency as a
+replica in stage~A with the client cache on.}\label{tab:subop}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+OSD & mClock capacity (IOPS) & Replica write (ms) \\
+\midrule
+A & 63{,}460 & 0.93 \\
+B & 12{,}809 & 1.43 \\
+C & 75{,}857 & 4.97 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Stage E}
+We ran the base load for 240~s on each pair of OSDs in each
+of three rounds. In the first round the write p99 for A and B
+reached 168.8~ms. The client completed 1263 reads and 541 writes
+per second. Write p99 was 19.5~ms for A and C and 20.1~ms for
+B and C. We do not know why the first pair had such a long
+tail. In both later rounds that pair had the shortest median
+write time (Table~\ref{tab:pairs}).
+
+\begin{table}[htbp]
+\centering\small
+\caption{Pools with two copies and no backfill in the last two rounds
+of stage~E. Times in ms. We use p50 and p99 for the 50th and 99th
+percentiles.}\label{tab:pairs}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Pair & Write p50 & Write p99 & Read p99 \\
+\midrule
+A and B & 3.10, 3.10 & 5.2, 5.0 & 3.1, 3.0 \\
+A and C & 8.72, 8.59 & 20.1, 18.7 & 9.8, 9.4 \\
+B and C & 8.59, 8.45 & 19.3, 29.0 & 9.8, 16.1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Capacity and drive measurements}
+\subsection{Stages F, G, and K}
+In stages F and G we changed the kernel scheduler. Backfill
+ended before the measurement did. We exclude these runs from
+the backfill comparison. Stage~G also repeated the OSD capacity
+benchmark.
+
+At first start Ceph writes 100 objects of 4~MiB each. It then
+times 3000 random writes of 4~KiB into those
+objects~\cite{cephsrc}. For solid-state drives Ceph keeps a
+default of 21{,}500 IOPS if the rate falls outside 1000 to
+80{,}000 IOPS~\cite{cephmclockref}. This rule applies during
+automatic calibration. Our short runs took 0.03 to 0.1~s.
+We also ran the test with 150{,}000 writes and used those
+rates for the manual settings (Table~\ref{tab:capacity}).
+
+\begin{table}[htbp]
+\centering\small
+\caption{Capacity in 4~KiB writes per second. We ran the
+short test four times with 3000 writes each and the long test
+once with 150{,}000 writes.}\label{tab:capacity}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+OSD & Stored & New, short & New, long \\
+\midrule
+A & 63{,}460 & 82{,}200 to 94{,}200 & 87{,}700 \\
+B & 12{,}809 & 77{,}400 to 92{,}300 & 72{,}300 \\
+C & 75{,}857 & 31{,}000 to 42{,}800 & 53{,}400 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In stage~K we ran the short test six more times on each OSD.
+A gave 86{,}900 to 96{,}400 IOPS and C gave 38{,}100 to
+52{,}300. B gave 5300, 6600, 8900, 19{,}900, 79{,}200, and
+86{,}700. Two longer runs on B gave 61{,}258 and 85{,}077 IOPS.
+
+\subsection{Stage M}
+We wrote 48~GB to each OSD in 4~MiB blocks with the OSD
+benchmark. B slowed twice (Table~\ref{tab:sustained}).
+Runs 6 and 7 took 17~s together. Runs 14 and 15 took 39~s
+together. C slowed after 6~GB. A held its speed.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Write speed of each OSD in MB/s for 16 runs of 3~GB with no
+pause.}\label{tab:sustained}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lp{6.3cm}@{}}
+\toprule
+OSD & Speed of runs 1 to 16 \\
+\midrule
+A & 1727 to 1860 in all runs \\
+B & 2205 to 2498, but 553 and 262 in runs 6 and 7, and 146 and 167 in runs 14 and 15 \\
+C & 2528, 2138, then 1081 to 1176 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+During each backfill in stage~H the BlueStore counter
+\path{write_big_bytes} recorded about 51, 71, and 41~GB on
+A, B, and C. The counter covers all large writes. B received
+the most bytes. We do not know whether its drive slowed as
+it did in stage~M.
+
+\section{Backfill under the old file settings}
+\subsection{Stages H and J}
+In stage~H we compared \texttt{none} and \texttt{kyber} twice
+each with backfill and twice each without it. We used three
+copies for the baseline. Each measurement lasted 180~s and
+included time after repair in the backfill runs. We use these
+runs only to describe this mixed window.
+\todo{Check how much of the stage~H window overlapped backfill.
+Draft 8 gives about 120~s. The stage summary gives about 140~s.}
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Stage~H. Client completion rates per second and p99
+latencies in ms. We mark runs with backfill in the third
+column.}\label{tab:h}
+\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lllrrrr@{}}
+\toprule
+Run & Kernel & Repair & Reads & Writes & Read p99 & Write p99 \\
+\midrule
+H-1 & none & No  & 1400 & 600 & 8.85 & 16.91 \\
+H-2 & none & Yes & 1400 & 600 & 43.25 & 459.28 \\
+H-3 & kyber & Yes & 857 & 366 & 316.67 & 1044.38 \\
+H-4 & kyber & No & 1400 & 600 & 8.85 & 17.96 \\
+H-5 & kyber & No & 1400 & 600 & 8.85 & 17.17 \\
+H-6 & kyber & Yes & 1400 & 600 & 104.33 & 616.56 \\
+H-7 & none & Yes & 1202 & 516 & 147.85 & 616.56 \\
+H-8 & none & No & 1400 & 600 & 9.24 & 17.43 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+In H-2 the client met its target over the window
+(Table~\ref{tab:h}). Across all pools the cluster reported
+as few as 40 client operations per second during repair and
+13{,}190 in one sample after repair.
+
+Stage~J used a second fio process without backfill. It wrote
+4~KiB blocks with four jobs and 64 open requests per job.
+We ran the base load for 180~s, twice each with \texttt{none},
+\texttt{kyber}, and \texttt{mq-deadline}. Read p99 ranged from
+13 to 15~ms and write p99 from 27 to 30~ms. The writer completed
+1578 to 1754 writes per second. Utilization ranged from 33 to
+35\% on A, 48 to 50\% on B, and 89 to 90\% on C. These small
+tests did not identify a consistent benefit from changing the
+kernel scheduler.
+
+\subsection{Stages I, L1, and L2}
+We started fio 10~s after the rebuild began. We allowed 15~s
+for warm-up and measured for 120~s. Stage~I and part~L1 gave
+five base load runs per configuration. S used the stored
+capacities. C used the longer benchmark results. P used the
+same new results with \texttt{high\_client\_ops}.
+In the 11 runs without an abort, fio reported 32 open requests
+for 99.8 to 100\% of requests.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Base load in I and L1. We show the runs without
+an abort. S used stored capacity, C used new capacity, and
+P added \texttt{high\_client\_ops} to C. Latencies in ms.}\label{tab:knobs}
+\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Config. & Done & Read p99 & Write p50 \\
+\midrule
+S (four runs) & 8 to 10\% & 1317 to 1468 & 55 to 82 \\
+C (four runs) & 7 to 10\% & 1552 to 1787 & 56 to 94 \\
+P (three runs) & 7 to 9\% & 1300 to 1854 & 72 to 91 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Read p99 in ms with \texttt{balanced} and stored
+capacity. The first row uses stage~B and four backfills without
+an abort. The other rows give two backfills each. B aborted
+in the second run with 90\% reads. Done covers backfill only.}\label{tab:loads}
+\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+ & \multicolumn{1}{c}{No backfill} & \multicolumn{2}{c}{Backfill} \\
+Load & Read p99 & Read p99 & Done \\
+\midrule
+4 KiB, 70\% reads & 8.9 & 1317 to 1468 & 8 to 10\% \\
+4 KiB, 90\% reads & 5.3, 4.2 & 1468, 1317 & 14\%, 13\% \\
+4 KiB, 30\% reads & 7.8, 8.1 & 1468, 1351 & 7\%, 7\% \\
+64 KiB, 70\% reads & 255, 304 & 1787, 1636 & 31\%, 31\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The 11 runs in Table~\ref{tab:knobs} gave 146 to 195 requests
+per second. Across all 15 runs the range was 136.5 to 1084.6.
+B aborted during four measurements. The client reached 8.8\%
+in I-1-S, 8.7\% in I-4-P, and 6.8\% in L-1-4-P. In I-5-C it
+reached 54\% with a read p99 of 325~ms. B aborted during that
+measurement and again later in the same backfill. Repair took
+319~s. We lack B's final counters for I-5-C.
+
+In configuration S without an abort the median read took 3
+to 6~ms. Read p99.9 reached 6.1 to 7.8~s. Part~L2 varied the
+load (Table~\ref{tab:loads}). The 4~KiB tests kept the target
+at 2000 requests per second. The 64~KiB test used 350 reads
+and 150 writes per second. The second backfill with 90\%
+reads included an abort.
+
+\subsection{Where slow requests waited}
+In L1 and L2 each OSD kept its 300 slowest operations per
+run. We omitted L-1-4 and L-2-11 because B aborted. We used
+the ten remaining backfill runs and selected client requests
+in pool~23 that took more than 1~s. The older count included
+1212 requests from other pools. We grouped each request by
+the longest gap between consecutive events. We counted later
+waits in the queue for a PG as waits before the PG.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Longest step of each slow client request in
+pool~23. The share uses all 4238 requests. The last column
+groups the counts by primary OSD.}\label{tab:where}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Longest step & Total & Share & Reads & Writes & A/B/C \\
+\midrule
+Remote commit & 2070 & 48.8\% & 0 & 2070 & 809/24/1237 \\
+Before the PG & 1633 & 38.5\% & 1027 & 606 & 13/707/913 \\
+PG peering & 241 & 5.7\% & 124 & 117 & 137/0/104 \\
+Local commit & 141 & 3.3\% & 0 & 141 & 0/115/26 \\
+Degraded object & 97 & 2.3\% & 0 & 97 & 44/6/47 \\
+Other & 56 & 1.3\% & 39 & 17 & 4/27/25 \\
+\midrule
+Total & 4238 & & 1190 & 3048 & 1007/879/2352 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The longest request in Table~\ref{tab:where} took 12.8~s.
+Of the 4238 requests, 75 took more than 10~s. The histories
+include warm-up. We subtracted the read runtime from the last
+fio timestamp to estimate the start of each measurement. The
+client and OSD clocks differ. We found 397 requests that began
+before that estimate. Among the remaining 3841 the share for
+a remote commit rose from 48.8\% to 51.4\%.
+
+Of the 1027 reads that waited longest before the PG, B served
+as primary for 466 and C for 555. The mean mClock client queue
+length ranged from 0.2 to 12.9 requests per OSD and run. The
+largest sample held 49. Gaps between samples had a median of
+2.8~s and a maximum of 17.6~s. We lack a queue length for
+each slow read.
+
+All 2070 requests that waited longest for a remote commit
+were writes. In 177 of them the local commit also took more
+than 1~s from the start of the request. The records do not
+identify the last replica to reply.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Mean wait for the drive in BlueStore, in ms. We round the run
+means to one decimal place and give their range. The first row uses
+the 11 mClock runs with no abort. The other rows cover stage~R.}\label{tab:aio}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Runs & OSD A & OSD B & OSD C \\
+\midrule
+I and L1 & 4.4 to 8.3 & 39.0 to 68.1 & 4.9 to 6.4 \\
+A0, no backfill & 0.1 & 0.1 & 0.2 \\
+A, five backfills & 0.0 to 0.4 & 0.3 to 4.0 & 1.2 to 1.4 \\
+B, limit 0.1 & 0.1 & 0.2 to 0.8 & 0.6 to 0.9 \\
+C, after removal & 0.1 & 0.2 & 0.8 \\
+D, after restart & 0.0 & 5.6 & 0.8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+We divided the change in total wait time by the change in count
+for \path{state_aio_wait_lat} (Table~\ref{tab:aio}). In all 11
+runs with the raised limits B had the longest mean wait.
+In the five backfills of part~A of stage~R its means were
+0.3, 2.7, 4.0, 3.8, and 2.6~ms. The client reached 99\% in
+the run with the shortest wait. We cannot link these waits to
+the delay of reads before the PG.
+
+\subsection{Stages K, L3, and P}
+We ran K and L3 between 03:00 and 05:00. In K we stopped
+the virtual machines on the hosts of B and C. In L3 we kept
+them off and raised the OSD memory target from 1 to 4~GiB.
+Table~\ref{tab:controls} gives the backfill results. The baseline
+read p99 ranged from 87 to 152~ms at night. It fell to 5.7~ms
+at noon in stage~P. We do not know why it changed.
+\todo{Resolve the timing of the K-6 abort. The crash inventory
+places it during measurement. The fio timestamps in Draft 8
+place it 35~s before measurement.}
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Additional runs with the old file limits. K and L3
+used mClock with the virtual machines off. W used WPQ.
+The N2 runs here requested one backfill but kept 64. We
+exclude them from the tests of one backfill.}\label{tab:controls}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}llrrr@{}}
+\toprule
+Run & Setting & Done & Read p99 (ms) & Time (s) \\
+\midrule
+K-5 & 1 GiB & 7\% & 2399.1 & 201 \\
+K-6 & 1 GiB & 4\% & 5536.5 & 234 \\
+L-3-2 & 4 GiB & 9\% & 2139.1 & 181 \\
+L-3-3 & 4 GiB & 8\% & 1837.1 & 194 \\
+L-3-5 & 4 GiB & 5\% & 4529.8 & 210 \\
+\midrule
+W-2 & Sleep 0.1 s & 6\% & 2432.7 & 193 \\
+W-3 & Sleep 0.1 s & 7\% & 1753.2 & 197 \\
+W-4 & Sleep 0 s & 7\% & 1870.7 & 191 \\
+W-5 & Sleep 0 s & 7\% & 2432.7 & 205 \\
+\midrule
+N2-1-T & Kept 64 & 8\% & 1434.5 & 191 \\
+N2-4-T & Kept 64 & 76\% & 160.4 & 520 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsection{Stage W and the failed control in N1}
+We restarted one OSD at a time to switch to WPQ. We waited for
+a clean cluster between restarts. With three copies and no
+backfill the read p99 was 4.2 and 6.1~ms. During repair the
+median share of target was 6.7\% with WPQ and 9.6\% with mClock
+configuration S. Median read p99 was 2152 and 1384~ms,
+respectively.
+
+Part~N1 tested one pair of OSDs at a time. We raised the pool
+from one copy to two. With 40~GiB pools the new copies went
+outside the pair. We tried again with 100~GiB pools. We held
+repair with \texttt{nobackfill} and \texttt{norecover}, placed
+the PGs again, and cleared both flags. The PGs had the state
+\texttt{peered} and lacked \texttt{active}. The client waited.
+
+In N1-1 we saw all PGs clean at 00:35:43. The fio window ran
+from 00:35:40 to 00:37:40. In N1-6 the pool was clean at
+01:17:10 and fio began measuring at 01:17:23. In the other
+four runs the last sample still showed backfill 14 to 24~s
+before measurement. We cannot establish the overlap. The
+script checked completion only after fio ended. Its times of
+240 to 280~s give upper bounds. We draw no conclusion about
+client service from these runs.
+
+\subsection{Exclusions}
+We exclude the performance results of stage~Q. Backfill time
+changed across runs with the same settings, and four runs
+included an abort. The crash inventory includes six aborts
+in Q, two in F, one during setup for L, and two in backfills
+without a test client. We also exclude the first attempt at
+stage~R. The configuration file lacked a final newline and
+\texttt{osd.0} failed to start for about 20 minutes.
+
+\section{Recovery limits and removal tests}\label{sec:limits}
+\subsection{Stages N2, O, and R to T}
+Table~\ref{tab:limits} compares the early windows. The two
+valid N2 runs used \texttt{custom} and a recovery class limit
+of 0.1. In O we changed the counts at runtime. O-1, O-2, and
+O-3 took 376, 368, and 407~s. We covered 30 to 33\% of the
+repair in O and 23 to 26\% in part~A of stage~R.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Base load while Ceph rebuilt the third copy.
+Parentheses give run counts. Time ends when all PGs are clean.
+Done covers 120~s. Read p99 is in ms. In the removal runs
+we deleted the profile first. The last six rows give details
+of T within the group of 16 runs.}\label{tab:limits}
+\footnotesize\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}llrrr@{}}
+\toprule
+Runs & Class limit & Time (s) & Done & Read p99 \\
+\midrule
+\multicolumn{5}{@{}l}{64 backfills per OSD} \\
+I, L1 (11) & None & 171 to 196 & 7 to 10\% & 1300 to 1854 \\
+N2 (2) & 0.1 & 523, 545 & 80\%, 75\% & 156, 171 \\
+\midrule
+\multicolumn{5}{@{}l}{One backfill per OSD} \\
+O (3) & None & 368 to 407 & 23 to 71\% & 135 to 535 \\
+R to T (16) & None & 457 to 584 & 68 to 100\% & 19 to 146 \\
+R-B (3) & 0.1 & 1619 to 1735 & 100\% & 12 to 13 \\
+S-B1 & 0.1 & 1620 & 100\% & 14 \\
+R-C (2) & Removed & 1588, 1776 & 100\% & 12, 12 \\
+S-C1 & Removed & 1599 & 100\% & 13 \\
+\midrule
+\multicolumn{5}{@{}l}{Stage~T by time of day} \\
+T-1 day & None & 532 & 84\% & 117 \\
+T-2 day & None & 511 & 100\% & 19 \\
+T-3 day & None & 460 & 83\% & 78 \\
+\addlinespace
+T-1 night & None & 469 & 100\% & 45 \\
+T-2 night & None & 552 & 82\% & 124 \\
+T-3 night & None & 509 & 79\% & 128 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+The 16 runs without a class limit include R-A1 to R-A5, R-D1,
+S-A1, S-D1 to S-D3, and both sets of T-1 to T-3. We exclude
+R-C and S-C1 from that group because the scheduler kept the
+limit. Table~\ref{tab:runs} gives rates and latency by run.
+Stage~R ran from evening into the night. We ran S and the
+first set of T in the afternoon without restarting the OSDs
+between them. We repeated T at night. The 100\% in T-1 at
+night reflects rounding.
+
+\begin{table*}[t]
+\centering\small
+\caption{Stages R, S, and T. We give client rates per second and latency in ms for each window.
+Time gives seconds to a clean pool. A blank time marks a baseline without backfill.
+In R-C and S-C we removed the profile first.}\label{tab:runs}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llrrrrrrrrr@{}}
+\toprule
+& & & \multicolumn{4}{c}{Reads} & \multicolumn{3}{c}{Writes} & \\
+\cmidrule(lr){4-7}\cmidrule(lr){8-10}
+Run & Condition & Done & Rate & p50 & p99 & p99.9 & Rate & p50 & p99 & Time \\
+\midrule
+R-A0 & Baseline & 100\% & 1400 & 1.7 & 5 & 17 & 600 & 3.4 & 10 &  \\
+R-A1 & No limit & 99\% & 1385 & 3.0 & 20 & 34 & 594 & 15.9 & 40 & 500 \\
+R-A2 & No limit & 84\% & 1177 & 2.8 & 56 & 300 & 505 & 16.9 & 346 & 469 \\
+R-A3 & No limit & 76\% & 1064 & 2.6 & 122 & 354 & 459 & 16.4 & 371 & 531 \\
+R-A4 & No limit & 68\% & 957 & 2.8 & 146 & 476 & 411 & 18.5 & 396 & 458 \\
+R-A5 & No limit & 91\% & 1272 & 2.9 & 51 & 249 & 545 & 15.8 & 279 & 457 \\
+\addlinespace
+R-B1 & Limit 0.1 & 100\% & 1400 & 2.3 & 13 & 48 & 600 & 9.4 & 33 & 1735 \\
+R-B2 & Limit 0.1 & 100\% & 1400 & 2.3 & 13 & 24 & 600 & 9.9 & 37 & 1723 \\
+R-B3 & Limit 0.1 & 100\% & 1400 & 2.1 & 12 & 28 & 600 & 6.7 & 30 & 1619 \\
+\addlinespace
+R-C0 & Baseline, removed & 100\% & 1400 & 1.7 & 5 & 14 & 600 & 3.4 & 10 &  \\
+R-C1 & Both removed & 100\% & 1400 & 2.2 & 12 & 22 & 600 & 9.4 & 27 & 1588 \\
+R-C2 & Both removed & 100\% & 1400 & 2.2 & 12 & 22 & 600 & 9.4 & 26 & 1776 \\
+\addlinespace
+R-D1 & After restart & 82\% & 1149 & 2.1 & 99 & 321 & 493 & 11.9 & 401 & 572 \\
+\addlinespace
+S-A1 & No limit & 85\% & 1190 & 2.4 & 137 & 359 & 510 & 15.1 & 392 & 584 \\
+S-B1 & Limit 0.1 & 100\% & 1400 & 2.3 & 14 & 27 & 600 & 9.6 & 35 & 1620 \\
+S-C1 & Both removed & 100\% & 1400 & 2.3 & 13 & 24 & 600 & 9.6 & 32 & 1599 \\
+\addlinespace
+S-D1 & After restart & 83\% & 1166 & 2.5 & 137 & 476 & 495 & 16.1 & 430 & 500 \\
+S-D2 & After restart & 77\% & 1074 & 2.7 & 106 & 558 & 459 & 17.4 & 350 & 521 \\
+S-D3 & After restart & 82\% & 1147 & 2.7 & 107 & 392 & 493 & 16.7 & 342 & 501 \\
+\addlinespace
+T-0 day & Baseline & 100\% & 1400 & 1.8 & 5 & 21 & 600 & 3.5 & 10 &  \\
+T-1 day & No limit & 84\% & 1179 & 2.8 & 117 & 434 & 505 & 17.7 & 359 & 532 \\
+T-2 day & No limit & 100\% & 1400 & 2.9 & 19 & 43 & 600 & 13.7 & 43 & 511 \\
+T-3 day & No limit & 83\% & 1157 & 2.9 & 78 & 363 & 494 & 16.7 & 333 & 460 \\
+\addlinespace
+T-0 night & Baseline & 100\% & 1400 & 1.8 & 5 & 15 & 600 & 3.5 & 10 &  \\
+T-1 night & No limit & 100\% & 1394 & 2.8 & 45 & 317 & 597 & 15.3 & 255 & 469 \\
+T-2 night & No limit & 82\% & 1148 & 2.7 & 124 & 409 & 491 & 17.2 & 371 & 552 \\
+T-3 night & No limit & 79\% & 1100 & 2.6 & 128 & 363 & 471 & 16.3 & 375 & 509 \\
+\bottomrule
+\end{tabular*}
+\end{table*}
+
+In R-B the mean repair time was 3.5 times the mean in R-A.
+After removal in R-C the OSDs reported \texttt{balanced}.
+In R-D1 after restart the counter \path{slow_aio_wait_count}
+on B rose from 0 to 8. Its \path{slow_committed_kv_count}
+rose from 0 to 36. In S we recorded queue dumps before each
+run and 70~s into the load. We use the stage~V probes for
+evidence about limits on queued requests.
+
+\subsection{Stage U}
+We started the base load 30~s before backfill and stopped it
+30~s after all PGs were clean. Each second fio recorded the
+rate and the largest latency. We ran two repairs without a
+limit and two with a limit of 0.1. After U-4 we removed the
+profile and restarted each OSD.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Stage~U with one backfill per OSD. A stretch counts
+consecutive seconds below half the target. The last three rows cover
+the whole fio run, including 30~s before and after backfill.}\label{tab:time}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Measure & U-1 & U-2 & U-3 & U-4 \\
+\midrule
+Recovery class limit & None & None & 0.1 & 0.1 \\
+Backfill time (s) & 708 & 554 & 1868 & 2076 \\
+Mean rate as share of target & 100\% & 101\% & 100\% & 101\% \\
+\midrule
+Seconds below half the target & 101 & 58 & 36 & 41 \\
+Share of backfill below half & 14.3\% & 10.5\% & 1.9\% & 2.0\% \\
+Longest stretch below half (s) & 28 & 33 & 9 & 10 \\
+Seconds below 5\% of target & 10 & 7 & 4 & 21 \\
+Seconds above 105\% of target & 116 & 86 & 70 & 89 \\
+\midrule
+\multicolumn{5}{@{}l}{Largest read latency in each second of backfill (ms)} \\
+Median & 29 & 30 & 20 & 19 \\
+90th percentile & 316 & 267 & 38 & 31 \\
+Maximum & 2717 & 2134 & 2206 & 3376 \\
+\midrule
+\multicolumn{5}{@{}l}{Whole fio run} \\
+Read p99 (ms) & 22 & 21 & 13 & 13 \\
+Write p99 (ms) & 211 & 150 & 42 & 38 \\
+Time with 32 open requests & 49\% & 49\% & 32\% & 29\% \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+The longest stretch below half the target lasted 28 and 33~s
+without the limit. With the limit it lasted 9 and 10~s.
+The repair took 554 and 708~s without the limit and 1868 and
+2076~s with it. The 27 repairs in the abort comparison comprise
+11 in R, six in S, six in T, and four in U. We exclude pool
+size increases before planned restarts.
+
+\subsection{Stage V}
+We counted class~0 requests across all six dumps per probe
+on the live cluster. Table~\ref{tab:order} also gives the
+separate VM tests. We ran three OSDs on loop-backed LVM
+volumes on one host. The initial pool held about 2750 objects
+of 4~MiB each. We raised the pool from two copies to three,
+waited 4~s, counted degraded objects, and counted again 20~s
+later. We repeated the script after each upgrade.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Stage~V by removal order. Counts on the live
+cluster cover six dumps per probe. The VM rows count objects
+that still lacked a copy after the 20~s interval.}\label{tab:order}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrr@{}}
+\toprule
+State & Limit first & Profile first \\
+\midrule
+\multicolumn{3}{@{}l}{Live cluster, queued recovery requests with finite limit tags} \\
+Limit of 0.1 & 28 & 42 \\
+Both removed & 0 & 35 \\
+\midrule
+\multicolumn{3}{@{}l}{Test VM, Ceph 20.2.4, degraded objects} \\
+Limit of 0.1 & 2675 & 2679 \\
+Both removed & 0 & 2692 \\
+After OSD restart & 0 & 0 \\
+\midrule
+\multicolumn{3}{@{}l}{Test VM, Ceph 20.2.5, degraded objects} \\
+Limit of 0.1 & 2666 & 2687 \\
+Both removed & 0 & 2686 \\
+After OSD restart & 0 & 0 \\
+\midrule
+\multicolumn{3}{@{}l}{Test VM, Ceph 21.2.0, degraded objects} \\
+Limit of 0.1 & 2890 & 2885 \\
+Both removed & 0 & 0 \\
+After OSD restart & 0 & 0 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+With \texttt{debug\_mclock} at 10 the logs on 20.2.4 and
+20.2.5 showed the switch to \texttt{balanced} followed by
+\texttt{Removing Key} when we removed the profile first.
+On 21.2.0 the log showed \texttt{set\_from\_config} again
+when we removed the limit. Our script failed to match the
+new queue format even with the limit in place. We use the
+degraded object counts for comparisons across versions.
+
+
+\section{Synchronous writes and client-side layers}\label{sec:appendix}
+We ran stages C and D without backfill.
+
+\subsection{Method}
+In stage~C we used the fio test that the etcd documentation
+cites~\cite{etcdfaq,fioetcd}. We read a translation of the article
+by Olivi and Spreitzer. They based the test on traces of writes to
+the etcd log. One thread wrote 2300 bytes at a time and called
+\texttt{fdatasync} after each write for 120~s. We alternated between
+a Ceph block volume and a local SATA drive on the client host.
+We used ext4 and ran the test three times on each.
+
+In stage~D we used ext4 and btrfs, each with and without dm-crypt
+between the file system and the Ceph block volume. We made one
+volume of each kind and wrote a file of 10~GiB to it. We ran the
+base load on each file with direct I/O for 180~s. Then we ran the
+write test of stage~C for 60~s. We ran three rounds and reversed the
+order of the volumes in one round. We left copy-on-write on for
+both btrfs volumes.
+
+\subsection{Small synchronous writes}\label{sec:fsync}
+Table~\ref{tab:fsync} gives the time per \texttt{fdatasync} call.
+The mean was 6.57~ms on the Ceph volume and 0.42~ms on the local
+drive. The 99th percentile on the Ceph volume was 13.7 to 14.8~ms.
+The etcd guidance concerns the write-ahead log of a running
+server~\cite{etcdfaq}. The OpenShift test uses writes of
+8~KB~\cite{ocpetcd}. We ran fio with smaller writes. This test does
+not establish whether the volume meets the needs of a running etcd
+server.
+
+\begin{table}[htbp]
+\centering\small
+\caption{One writer with \texttt{fdatasync} after each write of 2300
+bytes. Three runs each. Times in ms. p99 is the 99th
+percentile.}\label{tab:fsync}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Storage (ext4) & Writes/s & Mean & p99 \\
+\midrule
+Local SATA drive & 1596 & 0.42 & 1.34 \\
+Ceph block volume & 151 & 6.57 & 13.7 to 14.8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{File system and encryption on the client side}\label{sec:layers}
+In all three rounds the ext4 volumes reached the target rate.
+The btrfs volumes reached 47 to 50\% of the target of 2000 requests
+per second (Table~\ref{tab:layers2}). On btrfs the median read and
+write latencies were about 31~ms. The mean time per \texttt{fdatasync}
+call was 12.5 to 14.4~ms. We did not vary copy-on-write or identify
+the resource that limited the rate.
+
+The encrypted ext4 volume had a lower read p99 than the plain ext4
+volume in each round. On btrfs the encrypted volume had a 6.5\%
+higher read p99 in the second round. It had a 9.6\% lower read p99
+in the third round. These percentages use the plain volume as the
+reference. We changed volumes when we changed encryption. We cannot
+separate the cost of dm-crypt from differences in object placement.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Four volumes under the same load in three rounds.
+Done is the share of the target rate. We give the mean time of one
+\texttt{fdatasync} call and the 99th percentile of read
+latency.}\label{tab:layers2}
+\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Volume & Done & Read p99 (ms) & fdatasync (ms) \\
+\midrule
+ext4 & 100\% & 13.7, 22.9, 13.0 & 7.3, 8.0, 5.0 \\
+ext4, encr. & 100\% & 11.6, 10.9, 10.8 & 8.0, 8.3, 5.1 \\
+btrfs & 48 to 50\% & 57.9, 56.9, 65.3 & 14.4, 13.2, 13.6 \\
+btrfs, encr. & 47 to 48\% & 58.5, 60.6, 59.0 & 13.1, 13.1, 12.5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}
