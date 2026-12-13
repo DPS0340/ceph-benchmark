@@ -539,6 +539,28 @@ We cannot explain the cause of starvation or infer how often
 these failures occur on other clusters.
 
 \section{Related work}
+\paragraph{Configuration errors.}
+Prior work treats a misconfiguration as a wrong value, a missing check,
+or an untested change. It addresses these errors when an operator
+writes a value, at startup, or before deployment.
+SPEX infers configuration constraints from source code~\cite{spex}.
+Across one commercial storage system and six open-source servers,
+it found 743 cases where software handled a wrong value poorly.
+Some failures were silent.
+PCheck generates code that checks configuration values at
+startup~\cite{pcheck}. It detected more than 75\% of the real latent
+configuration errors in the study.
+The ctest tool links production settings to existing software tests.
+It uses those tests to check changes before deployment~\cite{ctest}.
+Chen et al. analyzed 521 dependencies between configuration parameters
+in 16 systems~\cite{cdep}. Their tool cDep finds these dependencies
+through static analysis. When mClock overrides recovery options,
+we observe the effect of such a dependency at run time.
+In our cases, the operator declared the correct values, but the
+running OSD did not use them.
+To our knowledge, no earlier work measures the gap between declared
+and effective values in a running daemon.
+
 \paragraph{Ceph and mClock.}
 Gulati et al. designed mClock for virtual machine I/O.
 They presented dmClock as a distributed version of mClock for
@@ -844,6 +866,19 @@ Languages and Operating Systems (ASPLOS~V)}, 1992.
 \bibitem{wrongdata} T. Mytkowicz, A. Diwan, M. Hauswirth, and P. F. Sweeney.
 Producing wrong data without doing anything obviously wrong!
 In \emph{ASPLOS~'09}, 2009.
+\bibitem{spex} Xu, Zhang, Huang, Zheng, Sheng, Yuan, Zhou, and Pasupathy.
+Do not blame users for misconfigurations. In \emph{SOSP~'13},
+starting on page 244, 2013. doi:10.1145/2517349.2522727
+\bibitem{pcheck} Xu, Jin, Huang, Zhou, Lu, Jin, and Pasupathy.
+Early detection of configuration errors to reduce failure damage.
+In \emph{OSDI~'16}, pages 619 to 634, 2016.
+\bibitem{ctest} Sun, Cheng, Chen, Ang, Legunsen, and Xu.
+Testing configuration changes in context to prevent production failures.
+In \emph{OSDI~'20}, pages 735 to 751, 2020.
+\bibitem{cdep} Chen, Wang, Legunsen, Li, and Xu.
+Understanding and discovering software configuration dependencies in
+cloud and datacenter systems. In \emph{ESEC/FSE~'20}, 2020.
+doi:10.1145/3368089.3409727
 \end{thebibliography}
 }
 
