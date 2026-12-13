@@ -5,3 +5,6 @@ results/raw/*
 *.aux
 *.log
 *.out
+
+# Reports from other operators. Do not publish them raw.
+survey/
