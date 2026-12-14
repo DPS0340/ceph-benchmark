@@ -60,18 +60,20 @@ func TestCleanCluster(t *testing.T) {
 }
 
 func TestParseQueued(t *testing.T) {
-	b := []byte(`top_req:{ ClientReq:: tag:{ RequestTag:: ready:false r:1.0 p:2.0 l:80456.1478 } client:{ class_id: 0 ` +
-		`top_req:{ ClientReq:: tag:{ RequestTag:: ready:true r:1.0 p:2.0 l:0.0000 } client:{ class_id: 3 `)
+	b := []byte(`record:{ ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:1.0 p:2.0 l:80000.0 } req_count:3 top_req:{ ClientReq:: tag:{ RequestTag:: ready:false r:1.0 p:2.0 l:80456.1478 } client:{ class_id: 0 client_id: 0 profile_id: 0 } } } ` +
+		`{ reservation_top:{ ClientRec:: client:{ class_id: 0 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:1.0 p:2.0 l:80000.0 } req_count:3 top_req:{ ClientReq:: tag:{ RequestTag:: ready:false r:1.0 p:2.0 l:80456.1478 } client:{ class_id: 0 client_id: 0 profile_id: 0 } } } ` +
+		`record:{ ClientRec:: client:{ class_id: 3 client_id: 0 profile_id: 0 } prev_tag:{ RequestTag:: ready:false r:1.0 p:2.0 l:0.0000 } req_count:1 top_req:{ ClientReq:: tag:{ RequestTag:: ready:true r:1.0 p:2.0 l:0.0000 } client:{ class_id: 3 `)
 	q := ParseQueued(b)
-	if len(q) != 2 || q[0].Class != 0 || q[0].LimitTag <= 0 || q[1].Class != 3 || q[1].LimitTag != 0 {
+	if len(q) != 2 || q[0].Class != 0 || q[0].LimitTag <= 0 || q[0].Count != 3 || q[1].Class != 3 || q[1].LimitTag != 0 || q[1].Count != 1 {
 		t.Errorf("got %+v", q)
 	}
 }
 
 // Ceph 21 adds the class name after the class id, for example
-// "class_id: 0 (background_recovery)". The idle dump comes from osd.0 of a
-// fresh Ceph 21.2.0 cluster during backfill. The queued line is built from
-// the same record format, because that dump held no queued request.
+// "class_id: 0 (background_recovery)". Both dumps come from fresh Ceph 21.2.0
+// clusters during backfill. The idle dump has no waiting request. The queued
+// dump was taken with a recovery limit of 0.1 in place: one recovery request
+// waits on osd.2 with a limit tag.
 func TestParseQueuedCeph21(t *testing.T) {
 	idle, err := os.ReadFile("testdata/pq-ceph21-idle.json")
 	if err != nil {
@@ -80,9 +82,12 @@ func TestParseQueuedCeph21(t *testing.T) {
 	if q := ParseQueued(idle); len(q) != 0 {
 		t.Errorf("idle dump: want no queued requests, got %+v", q)
 	}
-	b := []byte(`top_req:{ ClientReq:: tag:{ RequestTag:: ready:false r:1.0 p:2.0 l:80456.1478 } client:{ class_id: 0 (background_recovery) client_id: 0 profile_id: 0 } `)
-	q := ParseQueued(b)
-	if len(q) != 1 || q[0].Class != 0 || q[0].LimitTag <= 0 {
-		t.Errorf("got %+v", q)
+	queued, err := os.ReadFile("testdata/pq-ceph21-queued.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := ParseQueued(queued)
+	if len(q) != 1 || q[0].Class != 0 || q[0].LimitTag <= 0 || q[0].Count != 1 {
+		t.Errorf("queued dump: got %+v", q)
 	}
 }

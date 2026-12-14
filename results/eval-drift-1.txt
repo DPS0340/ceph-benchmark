@@ -37,7 +37,7 @@ C3-2   no error                                  no error
 F8-2   stale-scheduler-limit on osd.0            stale-scheduler-limit on osd.0, osd.2
 C3-3   no error                                  no error
 F8-3   stale-scheduler-limit on osd.1, osd.2     stale-scheduler-limit on osd.2
-Each error reported limit tags on 7 queued requests. By probe: F8 found 6 of 6, C3 gave 0 of 6 false errors.
+Each error reported limit tags on 7 queued requests. (Correction, 14 December 2026: the dump text repeats one waiting record 7 times. Each error stood for one record with 1 waiting request. See the note in results/lab.txt.) By probe: F8 found 6 of 6, C3 gave 0 of 6 false errors.
 By OSD: an OSD is only seen when it has queued recovery requests at that moment, so 9 of 18 OSD reads gave an error.
 After the probes each OSD restarted once (19:01 to 19:04). The END probe found no error, but the pool was
 already at size 3 after the restarts, so END ran without a backfill and does not test the restart.

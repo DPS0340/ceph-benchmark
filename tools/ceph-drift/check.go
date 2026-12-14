@@ -274,7 +274,7 @@ func checkStaleLimit(s *Snapshot, o OSD) []Finding {
 	count := map[int]int{}
 	for _, q := range o.Queued {
 		if q.LimitTag > 0 {
-			count[q.Class]++
+			count[q.Class] += q.Count
 		}
 	}
 	var out []Finding
@@ -294,7 +294,7 @@ func checkStaleLimit(s *Snapshot, o OSD) []Finding {
 			continue
 		}
 		out = append(out, Finding{Severity: Error, Check: "stale-scheduler-limit", OSD: o.ID, Key: key,
-			Declared: "0 (no limit, profile " + profile + ")", Used: fmt.Sprintf("limit tags on %d queued requests", count[c]),
+			Declared: "0 (no limit, profile " + profile + ")", Used: fmt.Sprintf("a limit tag at the head of %d queued requests", count[c]),
 			Message: "the scheduler still applies a limit that the configuration removed. Restart the OSD (Ceph 18 to 20, tracker issue 84391)"})
 	}
 	return out

@@ -512,8 +512,11 @@ a nondefault setting. \\
 \end{tabular}
 \end{table}
 
-For each \texttt{top\_req} the parser reads the class and limit
-tag. It checks background recovery, background best-effort work,
+The parser now reads only \texttt{record:} entries. For each
+client record it reads the class and checks the limit tag on
+the head request (\texttt{top\_req}). The tool reports the
+record's request count (\texttt{req\_count}).
+It checks background recovery, background best-effort work,
 and clients. For a built-in profile it looks up the class limit
 in a table. For \texttt{custom} it reads the limit from the OSD's
 configuration. A positive tag with no corresponding limit
@@ -522,10 +525,9 @@ triggers an error.
 Ceph 21 adds the class name after the class ID, as in
 \texttt{class\_id: 0 (background\_recovery)}. The rest of the
 record stays the same. The parser's regular expression accepts
-both forms. The tests include a real queue dump from stage~V
-and a case with no findings. A unit test checks an idle dump
-from Ceph 21.2.0 and a queued request we constructed in that
-format.
+both forms. We test a real queue dump from stage~V and a case
+with no findings. The tests include an idle dump and a dump
+with a queued recovery request, both from Ceph 21.2.0.
 
 \subsection{First run on the cluster}
 On 13 December 2026 we ran the tool on Ceph 20.2.4 with no test
@@ -621,8 +623,13 @@ probes. It found the stale limit in all six F8 probes.
 The F8 results for individual OSDs cover three probes.
 Each probe included two reads on each of three OSDs.
 The tool reported the error in 9 of 18 OSD reads.
-Each error showed limit tags on seven queued requests.
 Different OSDs showed the error from one read to the next.
+
+Each error identified one client record with one waiting request.
+The dump repeats the head request in its heap views, so the old
+parser found seven text matches for that request. The old and
+new parsers agreed on which of the 56 stored dumps contained
+a limit tag.
 
 The tool detected all four kinds of drift that persisted
 (15 of 15 cases) and raised no false alarms in 12 controls
@@ -649,7 +656,7 @@ for L5 to L7 (Table~\ref{tab:lab}). In L7 we copied four
 \path{osd_recovery_op_priority}, \path{osd_client_op_priority},
 and \path{osd_backfill_retry_interval}.\par}
 
-We used \texttt{ceph-drift -no-pq} for steps~0 to 4.
+In L2 to L7 we used \texttt{ceph-drift -no-pq} for steps~0 to 4.
 We checked the fresh cluster at step~0. At step~1 we set and
 removed the \path{high_recovery_ops} profile. At step~2 we set
 \path{osd_max_backfills} to 3 and removed it. At step~3 we
@@ -694,7 +701,7 @@ notes on our Rook cluster for keys that the monitor database
 lacks.
 
 At step~3 the tool reported one \texttt{runtime-only} warning
-and one \texttt{mclock-ignores} informational note in every run.
+and one \texttt{mclock-ignores} note in each run from L2 to L7.
 Both persisted through step~6. At step~5 the tool reported
 one \texttt{stale-scheduler-limit} error each in L2, L5, L6,
 and L7. It reported two in L3. At step~6 it found no stale
@@ -718,6 +725,17 @@ The L4 result agrees with stage~V, where Ceph 21.2.0 cleared
 the limit in both removal orders (Table~\ref{tab:order}).
 It also agrees with the handler rewrite in pull
 request 64978~\cite{cephpr64978}.
+
+In C21 we ran Ceph 21.2.0 under cephadm. We kept the
+\texttt{custom} profile and a recovery limit of 0.1 as we
+raised the pool size from 2 to 3. We took five dumps from
+about 10 to 60~s. Each showed one \texttt{background\_recovery}
+record on \texttt{osd.2}. Its only waiting request carried a
+limit tag. The parser read the request and its tag in all five
+dumps. At 20~s \texttt{ceph-drift} reported no finding because
+the configuration declared the limit. We removed the limit
+and then the profile. The queue emptied and backfill finished
+within 25~s.
 
 We lack a Ceph 18 result because \texttt{ceph-osd -{}-mkfs}
 segfaulted on this arm64 VM. We tested each deployment once

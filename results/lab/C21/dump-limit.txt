@@ -1,0 +1,12 @@
+WHO     MASK  LEVEL     OPTION                                        VALUE                                                                                      RO
+global        basic     container_image                               quay.io/ceph/ceph@sha256:c9e6ed4ac3fcf67b28f38358bb9619dee4d1dfb96ddd4b9b583eee316a15f04d  * 
+global        advanced  osd_pool_default_size                         2                                                                                            
+global        advanced  public_network                                192.168.5.2/32,192.168.5.0/24,192.168.5.3/32                                               * 
+mon           advanced  auth_allow_insecure_global_id_reclaim         false                                                                                        
+mgr           advanced  mgr/cephadm/container_init                    True                                                                                       * 
+mgr           advanced  mgr/cephadm/migration_current                 9                                                                                          * 
+mgr           advanced  mgr/orchestrator/orchestrator                 cephadm                                                                                      
+mgr           advanced  mgr_standby_modules                           false                                                                                        
+osd           advanced  osd_mclock_profile                            custom                                                                                       
+osd           advanced  osd_mclock_scheduler_background_recovery_lim  0.100000                                                                                     
+osd           advanced  osd_memory_target_autotune                    true                                                                                         

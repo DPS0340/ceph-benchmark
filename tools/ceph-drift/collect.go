@@ -128,26 +128,32 @@ func Collect(src Source, readPQ bool) (*Snapshot, error) {
 	return s, nil
 }
 
-// QueuedReq is a request at the head of one mClock client record.
+// QueuedReq is the head request of one mClock client record.
+// Count is the number of requests that wait in that record.
 type QueuedReq struct {
 	Class    int
 	LimitTag float64
+	Count    int
 }
 
 // The scheduler dump of Ceph 18 to 21 prints each client record as text.
 // Ceph 21 adds the class name after the id, as in "class_id: 0 (background_recovery)".
-// A queued request shows up as "top_req:{ ClientReq:: tag:{ ... l:<tag> } client:{ class_id: <n>".
-var topReqRe = regexp.MustCompile(`top_req:\{ ClientReq:: tag:\{ RequestTag:: [^}]*? l:([^ ]+) \} client:\{ class_id: (\d+)`)
+// A record with waiting requests shows up as
+// "record:{ ClientRec:: client:{ class_id: <n> ... } prev_tag:{ ... } req_count:<k> top_req:{ ClientReq:: tag:{ ... l:<tag> }".
+// The dump repeats the same head request in its heap views (reservation_top, ready_top, limit_top and others),
+// so the parser reads only the "record:" entries.
+var recordRe = regexp.MustCompile(`record:\{ ClientRec:: client:\{ class_id: (\d+)[^}]*\} prev_tag:\{[^}]*\} req_count:(\d+) top_req:\{ ClientReq:: tag:\{ RequestTag:: [^}]*? l:([^ ]+) \}`)
 
 func ParseQueued(b []byte) []QueuedReq {
 	var out []QueuedReq
-	for _, m := range topReqRe.FindAllSubmatch(b, -1) {
-		l, err := strconv.ParseFloat(string(m[1]), 64)
+	for _, m := range recordRe.FindAllSubmatch(b, -1) {
+		l, err := strconv.ParseFloat(string(m[3]), 64)
 		if err != nil {
 			l = 0 // "min" or "max" means no limit tag
 		}
-		c, _ := strconv.Atoi(string(m[2]))
-		out = append(out, QueuedReq{Class: c, LimitTag: l})
+		c, _ := strconv.Atoi(string(m[1]))
+		n, _ := strconv.Atoi(string(m[2]))
+		out = append(out, QueuedReq{Class: c, LimitTag: l, Count: n})
 	}
 	return out
 }

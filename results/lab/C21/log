@@ -1,0 +1,13 @@
+16:42:14 bootstrap umbrella v21
+16:57:51 3 osds: 3 up (since 34s), 3 in (since 41s); epoch: e23
+16:58:00 data: lab    2   32  936 MiB      233  1.8 GiB   8.15     10 GiB
+16:58:32 pq-10 queued: 7 pg: 33 pgs: 1 active+recovering+degraded, 30 active+recovery_wait+degraded, 2 active+clean; 1.
+16:58:41 pq-20 queued: 7 pg: 33 pgs: 1 active+recovering+degraded, 28 active+recovery_wait+degraded, 4 active+clean; 1.
+16:58:42 drift limit-set-20s exit 0 findings 0
+16:58:51 pq-30 queued: 7 pg: 33 pgs: 1 active+recovering+degraded, 24 active+recovery_wait+degraded, 8 active+clean; 1.
+16:59:01 pq-40 queued: 7 pg: 33 pgs: 1 active+recovering+degraded, 20 active+recovery_wait+degraded, 12 active+clean; 1
+16:59:10 pq-60 queued: 7 pg: 33 pgs: 1 active+recovering+degraded, 17 active+recovery_wait+degraded, 15 active+clean; 1
+16:59:33 drift limit-removed exit 0 findings 0
+16:59:34 pgstat: 33 pgs: 33 active+clean; 1.2 GiB data, 3.6 GiB used, 20 GiB / 24 GiB avail
+16:59:34 backfill done
+16:59:45 removed e117f522-f791-11f1-bce5-52555581f304. DONE

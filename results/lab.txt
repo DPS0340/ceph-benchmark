@@ -52,3 +52,16 @@ L1 (cephadm, Ceph 18) is missing: ceph-osd --mkfs segfaulted on this arm64 VM.
   5-backfill-20s   mclock-ignores x1, outside-mon x12, runtime-only x1, stale-scheduler-limit x1
   6-backfill-40s   mclock-ignores x1, outside-mon x12, runtime-only x1
 
+
+== C21: cephadm, Ceph 21.2.0, recovery limit kept in place (scripts/lab/lab-c21.sh)
+Purpose: get a Ceph 21 queue dump with waiting requests, and check that a configured limit raises no error.
+The custom profile and osd_mclock_scheduler_background_recovery_lim 0.1 stayed set while the pool went from size 2 to 3.
+  dumps at about 10, 20, 30, 40, 60 s   one background_recovery record on osd.2 with req_count 1 and a limit tag, in every dump
+  ceph-drift at 20 s (limit set)        no findings
+  limit removed, then profile removed   no queued request, no findings, backfill finished within 25 s
+The parser reads the Ceph 21 record. results/lab/C21/pq-20.txt is the test fixture tools/ceph-drift/testdata/pq-ceph21-queued.txt.
+
+Note on counts: the dump text repeats the head request of a record in its heap views. One waiting record gives 7 text
+matches of "top_req". Earlier output of ceph-drift said "limit tags on 7 queued requests" for one such record. The tool
+now reads only the "record:" entries and reports req_count. On all 56 stored dumps the old and new parser agree on
+whether a limit tag is present. The real counts were 1 waiting request (17 dumps) and 3 (1 dump).
