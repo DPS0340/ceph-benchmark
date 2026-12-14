@@ -17,7 +17,7 @@ Summaries of all stages are in `results/`, and the raw files with host names rem
 
 The cluster declared one set of recovery settings, but the OSDs used other values.
 
-- A removed mClock recovery limit stayed in each running OSD until a restart. The order of removal decides this (stage V). It is reported as [tracker 84391](https://tracker.ceph.com/issues/84391), with a fix in [PR 75242](https://github.com/ceph/ceph/pull/75242). With the stale limit, a backfill took about 1600 s.
+- A removed mClock recovery limit stayed in each running OSD until a restart. The order of removal decides this (stage V). It is reported as [tracker 84391](https://tracker.ceph.com/issues/84391), with fixes in [PR 75242](https://github.com/ceph/ceph/pull/75242) (tentacle) and [PR 75320](https://github.com/ceph/ceph/pull/75320) (squid). With the stale limit, a backfill took about 1600 s.
 - The Rook ConfigMap set `osd_recovery_max_single_start` to 1, while the mon database declared 100. Stages X and X2 found no significant effect of the declared value on this cluster (14 runs, p = 0.10).
 - mClock set `osd_recovery_sleep` to 0 although the mon database declared 0.1.
 
