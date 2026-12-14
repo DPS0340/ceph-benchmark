@@ -52,7 +52,7 @@ var limitKeyByClass = map[int]string{
 	3: "osd_mclock_scheduler_client_lim",
 }
 
-// Limits of the built-in profiles in Ceph 18 to 20 (0 means no limit).
+// Limits of the built-in profiles in Ceph 18 to 21 (0 means no limit).
 var profileLimits = map[string]map[int]float64{
 	"balanced":          {0: 0, 1: 0.9, 3: 0},
 	"high_client_ops":   {0: 0, 1: 0.7, 3: 0},

@@ -19,7 +19,7 @@ L1 (cephadm, Ceph 18) is missing: ceph-osd --mkfs segfaulted on this arm64 VM.
   4-removed        mclock-ignores x1, runtime-only x1
   5-backfill-20s   mclock-ignores x1, runtime-only x1, stale-scheduler-limit x2
   6-backfill-40s   mclock-ignores x1, runtime-only x1
-== L4: cephadm, Ceph 21.2.0 (queue check cannot parse the Ceph 21 dump format, so no stale result)
+== L4: cephadm, Ceph 21.2.0 (the tool read the queue dump. No recovery request was queued at 20 s, and the recovery class records carried limit tag 0. Ceph 21.2.0 does not keep the limit, as in stage V.)
   0-fresh
   1-profile
   2-backfills

@@ -41,8 +41,8 @@ The exit code is 0 if nothing is found, 1 for warnings, 2 for errors, and 3 if a
 ## Limits
 
 - The tool does not resolve masked entries (`host:`, `class:`) in the mon database. It skips them.
-- The queue check reads the text format of `dump_op_pq_state` in Ceph 18 to 20. Ceph 21 changed the format, so the check finds nothing there.
-- The limits of the built-in profiles are those of Ceph 18 to 20.
+- The queue check reads the text format of `dump_op_pq_state` in Ceph 18 to 21. Ceph 21 adds the class name after the class id. The parser accepts both forms.
+- The limits of the built-in profiles are those of Ceph 18 to 21. Ceph 21 did not change them.
 
 ## Test
 

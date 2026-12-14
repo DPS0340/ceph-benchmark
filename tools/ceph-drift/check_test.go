@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"os"
+	"testing"
+)
 
 func load(t *testing.T, dir string) []Finding {
 	t.Helper()
@@ -61,6 +64,25 @@ func TestParseQueued(t *testing.T) {
 		`top_req:{ ClientReq:: tag:{ RequestTag:: ready:true r:1.0 p:2.0 l:0.0000 } client:{ class_id: 3 `)
 	q := ParseQueued(b)
 	if len(q) != 2 || q[0].Class != 0 || q[0].LimitTag <= 0 || q[1].Class != 3 || q[1].LimitTag != 0 {
+		t.Errorf("got %+v", q)
+	}
+}
+
+// Ceph 21 adds the class name after the class id, for example
+// "class_id: 0 (background_recovery)". The idle dump comes from osd.0 of a
+// fresh Ceph 21.2.0 cluster during backfill. The queued line is built from
+// the same record format, because that dump held no queued request.
+func TestParseQueuedCeph21(t *testing.T) {
+	idle, err := os.ReadFile("testdata/pq-ceph21-idle.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q := ParseQueued(idle); len(q) != 0 {
+		t.Errorf("idle dump: want no queued requests, got %+v", q)
+	}
+	b := []byte(`top_req:{ ClientReq:: tag:{ RequestTag:: ready:false r:1.0 p:2.0 l:80456.1478 } client:{ class_id: 0 (background_recovery) client_id: 0 profile_id: 0 } `)
+	q := ParseQueued(b)
+	if len(q) != 1 || q[0].Class != 0 || q[0].LimitTag <= 0 {
 		t.Errorf("got %+v", q)
 	}
 }

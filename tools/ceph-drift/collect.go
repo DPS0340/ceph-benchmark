@@ -134,7 +134,8 @@ type QueuedReq struct {
 	LimitTag float64
 }
 
-// The scheduler dump of Ceph 18 to 20 prints each client record as text.
+// The scheduler dump of Ceph 18 to 21 prints each client record as text.
+// Ceph 21 adds the class name after the id, as in "class_id: 0 (background_recovery)".
 // A queued request shows up as "top_req:{ ClientReq:: tag:{ ... l:<tag> } client:{ class_id: <n>".
 var topReqRe = regexp.MustCompile(`top_req:\{ ClientReq:: tag:\{ RequestTag:: [^}]*? l:([^ ]+) \} client:\{ class_id: (\d+)`)
 

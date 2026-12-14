@@ -512,8 +512,15 @@ tag. It checks background recovery, background best-effort work,
 and clients. For a built-in profile it looks up the class limit
 in a table. For \texttt{custom} it reads the limit from the OSD's
 configuration. A positive tag with no corresponding limit
-triggers an error. The tests include a real queue dump from
-stage~V and a case with no findings.
+triggers an error.
+
+Ceph 21 adds the class name after the class ID, as in
+\texttt{class\_id: 0 (background\_recovery)}. The rest of the
+record stays the same. The parser's regular expression accepts
+both forms. The tests include a real queue dump from stage~V
+and a case with no findings. A unit test checks an idle dump
+from Ceph 21.2.0 and a queued request we constructed in that
+format.
 
 \subsection{First run on the cluster}
 On 13 December 2026 we ran the tool on Ceph 20.2.4 with no test
@@ -655,8 +662,9 @@ from 2 to 3. We ran the tool with the queue check 20~s later
 \centering\footnotesize
 \caption{Findings per step on fresh deployments.
 O is \texttt{outside-mon}. R is \texttt{runtime-only}.
-M is \texttt{mclock-ignores}. S is \texttt{stale-scheduler-limit}. The parser cannot read the
-Ceph 21 queue dump in L4.}\label{tab:lab}
+M is \texttt{mclock-ignores}. S is \texttt{stale-scheduler-limit}.
+In L4 the tool read the queue dump at step~5 and found no
+queued recovery requests.}\label{tab:lab}
 \setlength{\tabcolsep}{3pt}
 \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lllllr@{}}
 \toprule
@@ -687,8 +695,15 @@ one \texttt{stale-scheduler-limit} error each in L2, L5, L6,
 and L7. It reported two in L3. At step~6 it found no stale
 limit because backfill had finished.
 
-The queue parser does not read the Ceph 21 dump format.
-We cannot tell from L4 whether the scheduler kept the limit.
+In L4 the tool read the Ceph 21.2.0 queue dump at step~5.
+The queue held no recovery requests, so the tool reported
+no stale limit. On all three OSDs the scheduler records for the
+recovery class carried a limit tag of 0. The same records
+carried nonzero limit tags in L2, L3, L5, and L6.
+This negative result agrees with the fix in Ceph 21~\cite{cephpr64978}.
+In stage~V, Ceph 21.2.0 cleared the limit in both removal
+orders (Table~\ref{tab:order}).
+
 We lack a Ceph 18 result because \texttt{ceph-osd -{}-mkfs}
 segfaulted on this arm64 VM. We tested each deployment once
 on one host with small disks.
@@ -701,15 +716,16 @@ because some options do not apply to an OSD.
 The tool cannot recover a declared value if Ceph removes the
 key before the tool reads the database (Section~\ref{sec:eval}).
 
-The queue parser and built-in profile limits target Ceph 18 to
-20. Ceph 21 changed the dump format. The parser finds no requests
-in that format. The queue check also runs only when the tool
-obtains a dump. The option \texttt{-no-pq} skips it. Even a
-successful read can find an empty queue. The tool can detect
-a stale recovery limit on an OSD only when that OSD holds
-queued recovery requests at the time of the read. A run without load
-cannot rule out a stale limit. To check a removal, sample the
-queues during backfill and time the repair.
+The queue check covers Ceph 18 to 21. The built-in profiles
+use the same class limits across these versions. We verified
+the Ceph 21.2.0 limits in \path{src/common/mclock_common.h}.
+
+The tool runs the queue check only when it obtains a dump.
+The option \texttt{-no-pq} skips the check. To report a stale
+recovery limit on an OSD, the tool needs a queued recovery
+request in that OSD's dump. An empty queue cannot rule out
+a stale limit. To check a removal, sample the queues during
+backfill and time the repair.
 
 \section{Field survey}\label{sec:survey}
 Section~\ref{sec:tool} shows drift on our test cluster.
@@ -1971,9 +1987,10 @@ With \texttt{debug\_mclock} at 10 the logs on 20.2.4 and
 20.2.5 showed the switch to \texttt{balanced} followed by
 \texttt{Removing Key} when we removed the profile first.
 On 21.2.0 the log showed \texttt{set\_from\_config} again
-when we removed the limit. Our script failed to match the
-new queue format even with the limit in place. We use the
-degraded object counts for comparisons across versions.
+when we removed the limit. The stage~V script used its own
+\texttt{grep} pattern to count queued requests. That pattern
+missed the Ceph 21 records even with the limit in place.
+We compare degraded object counts across versions.
 
 
 \section{Synchronous writes and client-side layers}\label{sec:appendix}
