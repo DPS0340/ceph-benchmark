@@ -11,7 +11,7 @@ Declared and Effective Recovery Settings}
 \author{Jiho Lee\\
 \small Department of Computer Engineering, Tech University of Korea\\
 \small Siheung, Republic of Korea}
-\date{Draft 9, 13 December 2026. Not peer reviewed.}
+\date{Draft 9, 14 December 2026. Not peer reviewed.}
 \usepackage{graphicx}
 % Float pages: stack the floats at the top instead of spreading them over the page.
 \makeatletter
@@ -33,9 +33,10 @@ the settings an OSD uses \emph{configuration drift}.
 
 We traced this case to the order in which we removed two settings.
 When we removed the mClock profile first, the scheduler kept the old
-limit. Removing the limit first cleared it. We reproduced the fault
-without Rook on Ceph 20.2.4 and 20.2.5. Both orders worked on the
-21.2.0 development image.
+limit. We reproduced the fault without Rook on Ceph 19.2.7,
+20.2.4, and 20.2.5. Removing the limit first cleared it on
+20.2.4 and 20.2.5. Both orders worked on the 21.2.0 development
+image.
 
 We also found drift between the monitor database and the local files
 that Rook supplied. The database allowed one backfill per OSD. The
@@ -285,7 +286,11 @@ without a restart.
 
 On 13 December 2026, a contributor opened pull request 75242
 against the \texttt{tentacle} branch~\cite{cephpr75242}.
-The request remains open and unmerged.
+We reproduced the fault on Ceph 19.2.7 in fresh deployments
+L2 and L5 (Section~\ref{sec:lab}). The same contributor then
+opened pull request 75320 against the \texttt{squid} branch
+on 14 December 2026~\cite{cephpr75320}.
+Both requests propose the same change and remain open and unmerged.
 The proposed fix reloads the client registry in the built-in
 profile branch of \path{handle_conf_change()}.
 
@@ -697,12 +702,22 @@ limit because backfill had finished.
 
 In L4 the tool read the Ceph 21.2.0 queue dump at step~5.
 The queue held no recovery requests, so the tool reported
-no stale limit. On all three OSDs the scheduler records for the
-recovery class carried a limit tag of 0. The same records
-carried nonzero limit tags in L2, L3, L5, and L6.
-This negative result agrees with the fix in Ceph 21~\cite{cephpr64978}.
-In stage~V, Ceph 21.2.0 cleared the limit in both removal
-orders (Table~\ref{tab:order}).
+no stale limit. This alone does not prove that Ceph cleared
+the limit. All three OSDs reported 0 for \texttt{prev\_tag}
+in the recovery class records. A zero value means that no
+recovery request has received a limit tag since the OSD started.
+
+A nonzero \texttt{prev\_tag} is ambiguous. The field can retain
+an old tag after Ceph clears the limit. We therefore ignore
+the nonzero values in L2, L3, L5, and L6. In those runs, queued
+recovery requests carried finite positive limit tags in
+\texttt{top\_req}. Those tags triggered the tool's
+\texttt{stale-scheduler-limit} errors.
+
+The L4 result agrees with stage~V, where Ceph 21.2.0 cleared
+the limit in both removal orders (Table~\ref{tab:order}).
+It also agrees with the handler rewrite in pull
+request 64978~\cite{cephpr64978}.
 
 We lack a Ceph 18 result because \texttt{ceph-osd -{}-mkfs}
 segfaulted on this arm64 VM. We tested each deployment once
@@ -806,8 +821,11 @@ same database and the same OSD reports. They produced different
 queues and different rates of repair. We repeated the result
 without Rook on loop-backed volumes. The result therefore does
 not depend on a ConfigMap or on the NVMe drives in our cluster.
-Our version tests cover 20.2.4, 20.2.5, and the 21.2.0 development
-image. We draw no conclusion about untested builds.
+We tested both removal orders on Ceph 20.2.4, 20.2.5, and the
+21.2.0 development image. On Ceph 19.2.7 we removed the profile
+first in both runs. We reproduced the fault under both cephadm
+and Rook (Section~\ref{sec:lab}). We draw no conclusion about
+untested builds.
 
 The file and sleep cases need a different test. For those cases
 the OSD already reports the value in use. Reading the source
@@ -1000,11 +1018,12 @@ removal explicitly in stage~V. For recovery starts, we used a
 fixed order in stage~X and a balanced order in stage~X2.
 
 \section{Conclusion}
-In Ceph 20.2.4 and 20.2.5 the order of two deletions determined
-whether mClock kept a recovery limit. On the live cluster the
-running OSDs reported zero even when recovery still took about
-1600~s. A check of queued requests exposed what the daemon's
-configuration hid.
+When we removed the profile first, mClock kept the recovery
+limit on Ceph 19.2.7, 20.2.4, and 20.2.5. The reverse order
+cleared the limit on 20.2.4 and 20.2.5. On the live cluster
+the running OSDs reported zero even when recovery still took
+about 1600~s. A check of queued requests exposed what the
+daemon's configuration hid.
 
 The database also declared one backfill while a local file
 allowed 64. With the old file settings
@@ -1128,6 +1147,8 @@ keys for profiles, remove MonClient from MclockConfig.
 \url{https://github.com/ceph/ceph/pull/64978}, 2025.
 \bibitem{cephpr75242} Ceph pull request 75242, 13 December 2026.
 \url{https://github.com/ceph/ceph/pull/75242}
+\bibitem{cephpr75320} Ceph pull request 75320, 14 December 2026.
+\url{https://github.com/ceph/ceph/pull/75320}
 \bibitem{cephtentacle} Ceph authors and contributors. Tentacle release
 notes. \url{https://github.com/ceph/ceph/blob/main/doc/releases/tentacle.rst}
 \bibitem{cephtr71941} S. Seshasayee. osd: OSD benchmark on boot-up is
