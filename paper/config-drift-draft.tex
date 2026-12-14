@@ -51,6 +51,8 @@ database, each running OSD, and queued requests. Its first run found
 a file override and a sleep setting that mClock forced to zero on
 every OSD. The tool detected all 15 cases in which planted drift
 persisted and raised no false alarms in 12 controls.
+It reported no findings on five clean deployments and detected
+the stale limit during backfill under both cephadm and Rook.
 For recovery starts, we tested each value seven
 times across stages~X and~X2. The client averaged 1256 reads/s
 with the file value of 1 and 1139 reads/s with the declared
@@ -131,6 +133,7 @@ the bug. We report it as issue~84391 and test the fix already in the
 development branch~\cite{cephtracker84391,cephpr64978}.
 \item We present \texttt{ceph-drift} and its first report on the
 cluster. It checks queued requests as well as option values.
+We test it with planted drift and on fresh deployments.
 \item We rebuild a copy of one test pool without changing the copy
 count of other pools. We measure client service in short windows
 and throughout whole backfills.
@@ -617,6 +620,79 @@ After the probes we restarted each OSD once. The pool size
 already stood at 3 for the final probe, so no backfill ran.
 That probe did not test the effect of the restarts.
 
+\subsection{Fresh deployments}\label{sec:lab}
+We checked whether \texttt{ceph-drift} reported anything on a
+clean deployment. We also tested whether it found the stale
+limit on other clusters under both cephadm and Rook.
+
+{\emergencystretch=2em
+We used one aarch64 QEMU VM with 6 CPUs, 14~GiB of memory,
+and three 8~GiB raw disks. For each run we created a fresh
+cluster with three OSDs on one host. We removed the cluster
+after the run. We used cephadm for L2 to L4 and Rook v1.20.6
+for L5 to L7 (Table~\ref{tab:lab}). In L7 we copied four
+\texttt{[global]} keys from our Rook cluster into the
+\texttt{rook-config-override} ConfigMap. These were
+\path{osd_recovery_max_single_start},
+\path{osd_recovery_op_priority}, \path{osd_client_op_priority},
+and \path{osd_backfill_retry_interval}.\par}
+
+We used \texttt{ceph-drift -no-pq} for steps~0 to 4.
+We checked the fresh cluster at step~0. At step~1 we set and
+removed the \path{high_recovery_ops} profile. At step~2 we set
+\path{osd_max_backfills} to 3 and removed it. At step~3 we
+used \texttt{ceph tell osd.0 config set} to set
+\path{osd_recovery_max_active} to 5 at runtime. At step~4 we
+selected the \texttt{custom} profile and set the background
+recovery limit to 0.1. We removed the profile first and the
+limit second.
+
+We wrote data to the \texttt{lab} pool and raised its size
+from 2 to 3. We ran the tool with the queue check 20~s later
+(step~5) and again at 40~s (step~6).
+
+\begin{table}[t]
+\centering\footnotesize
+\caption{Findings per step on fresh deployments.
+O is \texttt{outside-mon}. R is \texttt{runtime-only}.
+M is \texttt{mclock-ignores}. S is \texttt{stale-scheduler-limit}. The parser cannot read the
+Ceph 21 queue dump in L4.}\label{tab:lab}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lllllr@{}}
+\toprule
+Run & Tool & Ceph & Steps 0 to 2 & Steps 3 to 4 & Step 5 (20~s) \\
+\midrule
+L2 & cephadm & 19.2.7 & None & R, M & R, M, S \\
+L3 & cephadm & 20.2.5 & None & R, M & R, M, 2~S \\
+L4 & cephadm & 21.2.0 & None & R, M & R, M \\
+\midrule
+L5 & Rook & 19.2.7 & None & R, M & R, M, S \\
+L6 & Rook & 20.2.5 & None & R, M & R, M, S \\
+L7 & Rook & 20.2.5 & 12~O & 12~O, R, M & 12~O, R, M, S \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+In L2 to L6 the tool found nothing at steps~0 to 2.
+In L7 it reported 12 \texttt{outside-mon} notes from step~0
+onward, one per key on each of three OSDs. The ConfigMap
+added no warnings. This explains the \texttt{outside-mon}
+notes on our Rook cluster for keys that the monitor database
+lacks.
+
+At step~3 the tool reported one \texttt{runtime-only} warning
+and one \texttt{mclock-ignores} informational note in every run.
+Both persisted through step~6. At step~5 the tool reported
+one \texttt{stale-scheduler-limit} error each in L2, L5, L6,
+and L7. It reported two in L3. At step~6 it found no stale
+limit because backfill had finished.
+
+The queue parser does not read the Ceph 21 dump format.
+We cannot tell from L4 whether the scheduler kept the limit.
+We lack a Ceph 18 result because \texttt{ceph-osd -{}-mkfs}
+segfaulted on this arm64 VM. We tested each deployment once
+on one host with small disks.
+
 \subsection{What a clean report leaves open}
 The tool does not resolve host or device class masks. It skips
 the check for an unapplied database value when a relevant mask
@@ -930,6 +1006,8 @@ little or no performance cost.
 Across four checks, \texttt{ceph-drift} detected all 15 cases
 in which planted drift persisted and raised no false alarms
 in 12 controls.
+On fresh clusters the tool found the stale limit during backfill
+on Ceph 19.2.7 and 20.2.5 under both cephadm and Rook.
 
 \subsection*{Checklist for operators}
 \begin{enumerate}
@@ -962,6 +1040,9 @@ we do not publish raw reports from other operators.
 The planted drift tests used the scripts \path{scripts/eval-drift-*.sh}.
 Their summary is in \path{results/eval-drift-1.txt}, and the
 reports are in the directories \path{results/eval-drift-*}.
+We provide the fresh deployment scripts in \path{scripts/lab}
+and the run data in \path{results/lab}. The file
+\path{results/lab.txt} summarizes the findings.
 The file \path{results/stage-v.txt} records the order tests and
 corrects the interpretation of \texttt{prev\_tag} in
 \path{results/stage-s-t.txt}. The file \path{results/stage-x.txt}
