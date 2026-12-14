@@ -1,0 +1,4 @@
+Inferring fsid 013f383b-f6f8-11f1-9b0e-52555581f304
+Inferring config /var/lib/ceph/013f383b-f6f8-11f1-9b0e-52555581f304/mon.lima-ceph-drift-lab/config
+Using ceph image with id '1dc5d5c9fe73' and tag 'v19' created on 2026-10-09 16:11:35 +0000 UTC
+quay.io/ceph/ceph@sha256:3fc0a79f1c671f0e75be24ba77a4ab32227e5ea080e16dfc0840a1dc6c30bf7e

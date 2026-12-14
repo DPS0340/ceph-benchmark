@@ -1,0 +1,54 @@
+Lab deployments: ceph-drift on fresh single-node clusters (lima qemu VM, aarch64, 6 CPU, 14 GiB, three 8 GiB raw disks).
+Steps: 0-fresh, 1-profile (set and remove high_recovery_ops), 2-backfills (set and remove osd_max_backfills), 3-tell (osd.0 osd_recovery_max_active 5 at runtime),
+4-removed (custom profile with recovery_lim 0.1, profile removed first), 5-backfill-20s and 6-backfill-40s (pool size 2 to 3).
+L1 (cephadm, Ceph 18) is missing: ceph-osd --mkfs segfaulted on this arm64 VM.
+
+== L2: cephadm, Ceph 19.2.7
+  0-fresh
+  1-profile
+  2-backfills
+  3-tell           mclock-ignores x1, runtime-only x1
+  4-removed        mclock-ignores x1, runtime-only x1
+  5-backfill-20s   mclock-ignores x1, runtime-only x1, stale-scheduler-limit x1
+  6-backfill-40s   mclock-ignores x1, runtime-only x1
+== L3: cephadm, Ceph 20.2.5
+  0-fresh
+  1-profile
+  2-backfills
+  3-tell           mclock-ignores x1, runtime-only x1
+  4-removed        mclock-ignores x1, runtime-only x1
+  5-backfill-20s   mclock-ignores x1, runtime-only x1, stale-scheduler-limit x2
+  6-backfill-40s   mclock-ignores x1, runtime-only x1
+== L4: cephadm, Ceph 21.2.0 (queue check cannot parse the Ceph 21 dump format, so no stale result)
+  0-fresh
+  1-profile
+  2-backfills
+  3-tell           mclock-ignores x1, runtime-only x1
+  4-removed        mclock-ignores x1, runtime-only x1
+  5-backfill-20s   mclock-ignores x1, runtime-only x1
+  6-backfill-40s   mclock-ignores x1, runtime-only x1
+== L5: Rook v1.20.6, Ceph 19.2.7
+  0-fresh
+  1-profile
+  2-backfills
+  3-tell           mclock-ignores x1, runtime-only x1
+  4-removed        mclock-ignores x1, runtime-only x1
+  5-backfill-20s   mclock-ignores x1, runtime-only x1, stale-scheduler-limit x1
+  6-backfill-40s   mclock-ignores x1, runtime-only x1
+== L6: Rook v1.20.6, Ceph 20.2.5
+  0-fresh
+  1-profile
+  2-backfills
+  3-tell           mclock-ignores x1, runtime-only x1
+  4-removed        mclock-ignores x1, runtime-only x1
+  5-backfill-20s   mclock-ignores x1, runtime-only x1, stale-scheduler-limit x1
+  6-backfill-40s   mclock-ignores x1, runtime-only x1
+== L7: Rook v1.20.6, Ceph 20.2.5, rook-config-override with 4 [global] keys
+  0-fresh          outside-mon x12
+  1-profile        outside-mon x12
+  2-backfills      outside-mon x12
+  3-tell           mclock-ignores x1, outside-mon x12, runtime-only x1
+  4-removed        mclock-ignores x1, outside-mon x12, runtime-only x1
+  5-backfill-20s   mclock-ignores x1, outside-mon x12, runtime-only x1, stale-scheduler-limit x1
+  6-backfill-40s   mclock-ignores x1, outside-mon x12, runtime-only x1
+

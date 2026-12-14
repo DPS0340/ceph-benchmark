@@ -1,0 +1,12 @@
+03:45:53 rook v20 
+03:47:44 3 osds: 3 up (since 9s), 3 in (since 17s); epoch: e12
+03:48:00 drift 0-fresh exit 0 findings 0
+03:48:31 drift 1-profile exit 0 findings 0
+03:48:58 drift 2-backfills exit 0 findings 0
+03:49:04 drift 3-tell exit 1 findings 2
+03:49:56 drift 4-removed exit 1 findings 2
+03:50:03 data: lab    2   32  608 MiB      152  1.2 GiB   5.23     11 GiB
+03:50:25 drift 5-backfill-20s exit 2 findings 3
+03:50:46 drift 6-backfill-40s exit 1 findings 2
+03:50:47 pgstat: 64 pgs: 64 active+clean; 1.2 GiB data, 3.6 GiB used, 20 GiB / 24 GiB avail
+03:50:47 backfill done

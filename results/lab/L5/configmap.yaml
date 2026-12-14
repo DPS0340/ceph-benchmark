@@ -1,0 +1,17 @@
+apiVersion: v1
+data:
+  config: ""
+kind: ConfigMap
+metadata:
+  creationTimestamp: "2026-12-13T18:41:11Z"
+  name: rook-config-override
+  namespace: rook-ceph
+  ownerReferences:
+  - apiVersion: ceph.rook.io/v1
+    blockOwnerDeletion: true
+    controller: true
+    kind: CephCluster
+    name: my-cluster
+    uid: 72ab77f0-e70e-4a83-901e-79ea14b89cba
+  resourceVersion: "782"
+  uid: c7458b78-c0c5-4f16-8980-e5392a581ce2

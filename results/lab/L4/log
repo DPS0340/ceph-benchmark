@@ -1,0 +1,13 @@
+22:44:04 bootstrap umbrella v21
+22:46:59 3 osds: 3 up (since 34s), 3 in (since 41s); epoch: e23
+22:47:00 drift 0-fresh exit 0 findings 0
+22:47:33 drift 1-profile exit 0 findings 0
+22:48:01 drift 2-backfills exit 0 findings 0
+22:48:08 drift 3-tell exit 1 findings 2
+22:49:02 drift 4-removed exit 1 findings 2
+22:49:10 data: lab    2   32  854 MiB      222  1.7 GiB   7.54     10 GiB
+22:49:33 drift 5-backfill-20s exit 1 findings 2
+22:49:55 drift 6-backfill-40s exit 1 findings 2
+22:49:55 pgstat during backfill: 33 pgs: 33 active+clean; 1.2 GiB data, 3.6 GiB used, 20 GiB / 24 GiB avail
+22:49:56 backfill done
+22:50:07 removed 434b2839-f6fb-11f1-a72f-52555581f304. DONE

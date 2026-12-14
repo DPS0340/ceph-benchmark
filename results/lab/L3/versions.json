@@ -1,0 +1,14 @@
+{
+    "mon": {
+        "ceph version 20.2.5 (ed27c686770872022f4c1de04f6b0ac5d5384ded) tentacle (stable - RelWithDebInfo)": 1
+    },
+    "mgr": {
+        "ceph version 20.2.5 (ed27c686770872022f4c1de04f6b0ac5d5384ded) tentacle (stable - RelWithDebInfo)": 2
+    },
+    "osd": {
+        "ceph version 20.2.5 (ed27c686770872022f4c1de04f6b0ac5d5384ded) tentacle (stable - RelWithDebInfo)": 3
+    },
+    "overall": {
+        "ceph version 20.2.5 (ed27c686770872022f4c1de04f6b0ac5d5384ded) tentacle (stable - RelWithDebInfo)": 6
+    }
+}

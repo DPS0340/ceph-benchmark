@@ -1,0 +1,14 @@
+{
+    "mon": {
+        "ceph version 21.2.0 (b060042deb05d33e6cc358970cfb8221240bcf3e) umbrella (dev - RelWithDebInfo)": 1
+    },
+    "mgr": {
+        "ceph version 21.2.0 (b060042deb05d33e6cc358970cfb8221240bcf3e) umbrella (dev - RelWithDebInfo)": 2
+    },
+    "osd": {
+        "ceph version 21.2.0 (b060042deb05d33e6cc358970cfb8221240bcf3e) umbrella (dev - RelWithDebInfo)": 3
+    },
+    "overall": {
+        "ceph version 21.2.0 (b060042deb05d33e6cc358970cfb8221240bcf3e) umbrella (dev - RelWithDebInfo)": 6
+    }
+}

@@ -1,0 +1,14 @@
+WHO     MASK  LEVEL     OPTION                                   VALUE  RO
+global        advanced  bdev_flock_retry                         20       
+global        advanced  bluefs_buffered_io                       false    
+global        basic     log_to_file                              false    
+global        advanced  mon_allow_pool_delete                    true     
+global        advanced  mon_allow_pool_size_one                  true     
+global        advanced  mon_cluster_log_file                              
+global        advanced  mon_data_avail_warn                      10       
+global        advanced  mon_warn_on_pool_no_redundancy           false    
+global        advanced  osd_pool_default_size                    1        
+mon           advanced  auth_allow_insecure_global_id_reclaim    false    
+mgr           advanced  mgr/dashboard/PROMETHEUS_API_SSL_VERIFY  false  * 
+mgr           advanced  mgr/dashboard/server_port                7000   * 
+mgr           advanced  mgr/dashboard/ssl                        false  * 

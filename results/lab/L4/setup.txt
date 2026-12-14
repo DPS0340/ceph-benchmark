@@ -1,0 +1,9 @@
+Inferring fsid 434b2839-f6fb-11f1-a72f-52555581f304
+Inferring config /var/lib/ceph/434b2839-f6fb-11f1-a72f-52555581f304/mon.lima-ceph-drift-lab/config
+Created osd(s) 0 on host 'lima-ceph-drift-lab'
+Inferring fsid 434b2839-f6fb-11f1-a72f-52555581f304
+Inferring config /var/lib/ceph/434b2839-f6fb-11f1-a72f-52555581f304/mon.lima-ceph-drift-lab/config
+Created osd(s) 1 on host 'lima-ceph-drift-lab'
+Inferring fsid 434b2839-f6fb-11f1-a72f-52555581f304
+Inferring config /var/lib/ceph/434b2839-f6fb-11f1-a72f-52555581f304/mon.lima-ceph-drift-lab/config
+Created osd(s) 2 on host 'lima-ceph-drift-lab'

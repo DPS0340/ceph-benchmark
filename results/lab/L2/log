@@ -1,0 +1,13 @@
+22:20:45 bootstrap squid v19
+22:30:45 3 osds: 3 up (since 32s), 3 in (since 42s); epoch: e23
+22:30:46 drift 0-fresh exit 0 findings 0
+22:31:19 drift 1-profile exit 0 findings 0
+22:31:46 drift 2-backfills exit 0 findings 0
+22:31:53 drift 3-tell exit 1 findings 2
+22:32:47 drift 4-removed exit 1 findings 2
+22:32:56 data: lab    2   32  970 MiB      242  1.9 GiB   8.47     10 GiB
+22:33:18 drift 5-backfill-20s exit 2 findings 3
+22:33:40 drift 6-backfill-40s exit 1 findings 2
+22:33:41 pgstat during backfill: 33 pgs: 33 active+clean; 1.2 GiB data, 3.6 GiB used, 20 GiB / 24 GiB avail
+22:33:41 backfill done
+22:33:52 removed 013f383b-f6f8-11f1-9b0e-52555581f304. DONE

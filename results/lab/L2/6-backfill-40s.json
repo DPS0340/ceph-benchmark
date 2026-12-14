@@ -1,0 +1,20 @@
+[
+  {
+    "severity": "warn",
+    "check": "runtime-only",
+    "osd": 0,
+    "key": "osd_recovery_max_active",
+    "used": "5",
+    "source": "override",
+    "message": "set by a runtime change (ceph tell or injectargs), lost on restart"
+  },
+  {
+    "severity": "info",
+    "check": "mclock-ignores",
+    "osd": 0,
+    "key": "osd_recovery_max_active",
+    "declared": "5",
+    "used": "5",
+    "message": "mClock is in use and osd_mclock_override_recovery_settings is false, so mClock manages this option"
+  }
+]

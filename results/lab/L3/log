@@ -1,0 +1,13 @@
+21:29:20 bootstrap tentacle v20
+21:32:05 3 osds: 3 up (since 23s), 3 in (since 29s); epoch: e25
+21:32:06 drift 0-fresh exit 0 findings 0
+21:32:38 drift 1-profile exit 0 findings 0
+21:33:07 drift 2-backfills exit 0 findings 0
+21:33:13 drift 3-tell exit 1 findings 2
+21:34:08 drift 4-removed exit 1 findings 2
+21:34:17 data: lab    2   32  626 MiB      156  1.2 GiB   5.41     11 GiB
+21:34:39 drift 5-backfill-20s exit 2 findings 4
+21:35:02 drift 6-backfill-40s exit 1 findings 2
+21:35:02 pgstat during backfill: 33 pgs: 33 active+clean; 1.2 GiB data, 3.6 GiB used, 20 GiB / 24 GiB avail
+21:35:03 backfill done
+21:35:14 removed d2a5181d-f6f0-11f1-a2cb-52555581f304. DONE
